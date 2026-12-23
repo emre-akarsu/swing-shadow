@@ -53,7 +53,9 @@ export async function shadow(ctx, id) {
     camera: saved.camera === 'environment' ? 'environment' : 'user',
     mode: saved.mode === 'onme' ? 'onme' : 'beside',
     facing: FACINGS.some(([v]) => v === saved.facing) ? saved.facing : 'auto',
-    opacity: Number.isFinite(saved.opacity) ? clamp(saved.opacity, 0.15, 0.95) : 0.55,
+    // 0.55 was the old, faint default: anyone still on it moves to the stronger one
+    opacity: Number.isFinite(saved.opacity) && saved.opacity !== 0.55 ? clamp(saved.opacity, 0.15, 1) : 0.9,
+    parts: saved.parts !== false,
     hand: saved.hand === 'left' ? 'left' : 'right',
     speech: saved.speech === true,
     spot: saved.spot && Number.isFinite(saved.spot.x + saved.spot.y + saved.spot.height) ? saved.spot : null,
@@ -105,9 +107,12 @@ export async function shadow(ctx, id) {
     return [h('label', { class: 'sh-range' }, h('span', {}, label), input), input];
   };
   const [sizeRow, sizeInput] = range('size', 'Coach size', 0.25, 1.2, 0.01, 0.65, (v) => { spot().height = v; fitted = false; save(); applyAnchor(); });
-  const [opacityRow] = range('opacity', 'Coach see-through', 0.15, 0.95, 0.05, prefs.opacity, (v) => { prefs.opacity = v; save(); applyAR(); });
+  const [opacityRow] = range('opacity', 'Coach strength', 0.15, 1, 0.05, prefs.opacity, (v) => { prefs.opacity = v; save(); applyAR(); });
   const handBtn = button('toggle', 'Left-handed', () => { prefs.hand = prefs.hand === 'left' ? 'right' : 'left'; save(); viewer?.setHand(prefs.hand); paintSettings(); }, { 'data-toggle': 'hand' });
   const speechBtn = button('toggle', 'Spoken cues', () => { prefs.speech = !prefs.speech; save(); paintSettings(); if (prefs.speech) say(run.def?.cue ?? 'Spoken cues on.'); else hush(); }, { 'data-toggle': 'speech' });
+  const partsBtn = button('toggle', 'Body-part colours', () => { prefs.parts = !prefs.parts; save(); applyAR(); applyAnchor(); paintSettings(); }, { 'data-toggle': 'parts' });
+  const legend = h('div', { class: 'sh-legend' }, [['#ff7a1a', 'Racket arm'], ['#ffd21a', 'Other arm'], ['#1e9bff', 'Trunk'], ['#ff3d8b', 'Racket-side leg'], ['#a374ff', 'Other leg']]
+    .map(([c, t]) => h('span', {}, h('i', { style: `background:${c}` }), t)));
   const modeHelp = h('p', { class: 'muted' });
   const sheetHead = (text, el) => h('div', { class: 'sh-sheet-head' }, h('h2', {}, text), button('btn small sh-close', 'Close', () => closeSheet(el)));
   const settings = h('div', { class: 'sh-sheet sh-settings', role: 'dialog', 'aria-label': 'Coach settings', hidden: true });
@@ -115,7 +120,8 @@ export async function shadow(ctx, id) {
     h('h3', {}, 'Where the coach stands'), h('div', { class: 'chiprow' }, modeBtns), modeHelp,
     h('h3', {}, 'Which way the coach faces'), h('div', { class: 'chiprow' }, facingBtns),
     sizeRow, opacityRow,
-    h('div', { class: 'chiprow' }, handBtn, 'speechSynthesis' in window ? speechBtn : null),
+    h('div', { class: 'chiprow' }, partsBtn, handBtn, 'speechSynthesis' in window ? speechBtn : null),
+    legend,
     h('p', { class: 'sh-privacy' }, 'The camera picture stays on your device. Nothing is recorded or uploaded.'),
     h('p', { class: 'muted' }, 'You can also lay the shadow coach over a video you already filmed, in ', h('a', { href: '#/analyse' }, 'Analyse video'), '.'));
 
@@ -222,7 +228,7 @@ export async function shadow(ctx, id) {
     viewer?.setARAnchor?.(lastAnchor);
   }
   function applyAR() {
-    viewer?.setAR?.({ ghost: true, opacity: prefs.opacity, color: '#39d0ff', racket: true, ball: false, trail: false });
+    viewer?.setAR?.({ ghost: true, opacity: prefs.opacity, color: '#39d0ff', racket: true, ball: false, trail: false, parts: prefs.parts });
   }
   function glide(now, last) {
     anchorRaf = 0;
@@ -395,6 +401,8 @@ export async function shadow(ctx, id) {
     for (const b of modeBtns) b.setAttribute('aria-pressed', String(b.dataset.mode === prefs.mode));
     for (const b of facingBtns) b.setAttribute('aria-pressed', String(b.dataset.facing === String(prefs.facing)));
     handBtn.setAttribute('aria-pressed', String(prefs.hand === 'left'));
+    partsBtn.setAttribute('aria-pressed', String(prefs.parts));
+    legend.hidden = !prefs.parts;
     speechBtn.setAttribute('aria-pressed', String(prefs.speech));
     modeHelp.textContent = prefs.mode === 'onme'
       ? 'The coach follows your feet and takes your height, so the shadow sits on you. Keep your whole body in the picture.'

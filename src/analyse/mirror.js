@@ -32,7 +32,7 @@ export function createSideBySide({ h, fmt, onSeek, overlayHost }) {
     mount.classList.toggle('an-shadow', over);
     if (!viewer?.setAR) return;
     if (over) {
-      if (!viewer.ar) viewer.setAR({ ghost: true, opacity: 0.5, color: '#39d0ff', racket: true, ball: false, trail: false });
+      if (!viewer.ar) viewer.setAR({ ghost: true, opacity: 0.8, color: '#39d0ff', racket: true, ball: false, trail: false, parts: true });
       if (anchor) viewer.setARAnchor(anchor);
     } else if (viewer.ar) viewer.setAR(null);
   }

@@ -103,3 +103,7 @@ html.sh-noscroll, html.sh-noscroll body { overflow: hidden; }
   .sh.sh-full .sh-lower { align-items: flex-start; right: 36%; }
   .sh.sh-full .sh-count { max-width: 40%; }
 }
+
+.sh-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0; font-size: .82rem; }
+.sh-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.sh-legend i { width: 12px; height: 12px; border-radius: 3px; border: 1px solid #0006; }

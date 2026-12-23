@@ -836,7 +836,7 @@ export class StrokeViewer extends EventTarget {
     this._coach.style(ar);
     const roots = this._body ? [this._body.object3D] : [];
     if (ar.racket) roots.push(this._racket);
-    this._coach.apply(roots);
+    this._coach.apply(roots, ar.parts);
   }
 
   /** The player frame is the world in AR; a left-hander and a selfie picture each mirror it. */
