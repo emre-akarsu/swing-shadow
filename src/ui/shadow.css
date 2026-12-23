@@ -276,3 +276,10 @@ html.sh-noscroll, html.sh-noscroll body { overflow: hidden; }
 @media (max-width: 760px) and (orientation: portrait) {
   .sh.sh-unset:not(.sh-full) .sh-banner { top: max(250px, 52%); }
 }
+
+/* the coaching status line: always on show, also in full screen and when the buttons have faded */
+.sh-live { display: block; font-size: .72rem; line-height: 1.25; font-weight: 600; color: #9be7a8; max-width: 46ch; }
+.sh-live[data-state="off"] { color: #cfd6d2; font-weight: 400; }
+.sh-live[data-state="wait"] { color: #ffd98a; }
+.sh-live[data-state="bad"] { color: #ffb08a; }
+.sh.sh-full .sh-count .sh-live { flex-basis: 100%; }

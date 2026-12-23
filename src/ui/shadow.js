@@ -126,12 +126,14 @@ export async function shadow(ctx, id) {
   const sideBtn = button('sh-pill sh-side-btn', 'Coach to side', () => fitSide(spot().x > 0.5 && fitted ? 'left' : 'right'), { 'data-act': 'side', title: 'Stand the coach at the side of the picture, sized to fit. Press again for the other side.' });
   const watchBtn = button('sh-pill sh-watch', 'Watch ideal swing', () => watchIdeal(), { 'data-act': 'watch' });
   const setupLine = h('div', { class: 'sh-setup', role: 'status', hidden: true });
+  // always on show: whether coaching is running, what it sees and what it made of the last rep
+  const liveLine = h('span', { class: 'sh-live', 'data-state': 'off' });
   const cueIcon = h('b', { class: 'sh-chip-icon', 'aria-hidden': 'true' });
   const cueText = h('span', {});
   const cueChip = h('div', { class: 'sh-chip', 'aria-live': 'polite', hidden: true }, cueIcon, cueText);
   const coachBox = h('div', { class: 'sh-coaching' }, setupLine, cueChip);
   const stageEl = h('div', { class: 'sh-stage' }, video, coachHost, touch,
-    h('div', { class: 'sh-top' }, h('div', { class: 'sh-left' }, h('div', { class: 'sh-count' }, title, repCount, setCount, speedNote), watchBtn), h('div', { class: 'sh-tools' }, fullBtn, sideBtn, tipsBtn, routineBtn, flip)),
+    h('div', { class: 'sh-top' }, h('div', { class: 'sh-left' }, h('div', { class: 'sh-count' }, title, repCount, setCount, speedNote, liveLine), watchBtn), h('div', { class: 'sh-tools' }, fullBtn, sideBtn, tipsBtn, routineBtn, flip)),
     coachBox, banner, h('div', { class: 'sh-lower' }, note, caption), message);
 
   const playBtn = button('btn primary sh-play', 'Pause', () => togglePlay());
@@ -461,7 +463,8 @@ export async function shadow(ctx, id) {
   }
   /** Judge the person against the coach's rep that has just ended. */
   function judge(times) {
-    if (!coaching() || demoing || !times) return;
+    if (!coaching() || demoing) return;
+    if (!times) { lastSeen = 'last rep not judged (paused or speed changed)'; paintLive(); return; }
     ensureCoach();
     if (!coach) {
       if (live && !live.supports(run.def.motion) && run.reps === 1) showCue('none', 'Not judged: no coaching for this movement yet.');
@@ -470,6 +473,8 @@ export async function shadow(ctx, id) {
     let got;
     try { got = coach.rep(times); } catch (e) { coachingBroke(e); return; }
     if (!got || (setup && !setup.ok)) return; // the setup line says what to fix
+    lastSeen = !got.judged ? 'last rep not judged' : !got.swung ? 'last rep: no swing seen' : `last rep: ${got.cue}`;
+    paintLive();
     const findings = got.findings ?? [];
     const kind = !got.judged ? 'none' : !got.swung || findings.some((f) => f.state === 'off') ? 'off' : findings.some((f) => f.state === 'good') ? 'good' : 'none';
     const text = kind === 'none' ? (got.cue ? `Not judged. ${got.cue.replace(/^not judged[.:]? */i, '')}`.trim() : 'Not judged') : got.cue;
@@ -569,6 +574,25 @@ export async function shadow(ctx, id) {
     }
     return poseLoad;
   }
+  let lastSeen = '', liveRate = 0;
+  /** One short line that never hides: is coaching on, what does it see, what did it make of the last rep. */
+  function paintLive() {
+    const name = prefs.coach === 'better' ? 'Better' : 'Light';
+    const motion = run?.def?.motion;
+    let state = 'on', text;
+    if (prefs.coach === 'off') { state = 'off'; text = 'Coaching off (turn on in Coach settings)'; }
+    else if (coachFailed) { state = 'bad'; text = 'Coaching could not start on this device'; }
+    else if (demoing) { state = 'wait'; text = `Coaching ${name}: starts with the drill`; }
+    else if (source !== 'camera') { state = 'wait'; text = `Coaching ${name}: needs the camera`; }
+    else if (!rateTimer || !live) { state = 'wait'; text = `Coaching ${name}: loading the body tracker`; }
+    else if (motion && !live.supports(motion)) { state = 'wait'; text = 'Coaching: this movement is not judged yet'; }
+    else if (!liveRate) { state = 'wait'; text = `Coaching ${name}: waiting for the camera picture`; }
+    else if (setup && !setup.ok) { state = 'bad'; text = `Coaching ${name}: ${setup.text}`; }
+    else text = `Coaching ${name} · ${Math.max(1, Math.round(liveRate))} fps · ${lastSeen || 'sees you, swing with the coach'}`;
+    if (liveLine.textContent !== text) liveLine.textContent = text;
+    liveLine.dataset.state = state;
+  }
+  const liveTimer = setInterval(() => { if (alive) paintLive(); else clearInterval(liveTimer); }, 1000);
   function paintRate() {
     const now = performance.now();
     while (marks.length && now - marks[0] > 4000) marks.shift();
@@ -576,6 +600,8 @@ export async function shadow(ctx, id) {
     const n = span ? ((marks.length - 1) * 1000) / span : 0;
     rateLine.textContent = !rateTimer ? (prefs.coach === 'off' ? '' : 'Tracking: not running')
       : n ? `Tracking: ${n < 1 ? 'under 1 frame' : n < 1.5 ? '1 frame' : `${Math.round(n)} frames`} a second` : 'Tracking: starting';
+    liveRate = rateTimer ? n : 0;
+    paintLive();
   }
 
   async function startTracking() {
