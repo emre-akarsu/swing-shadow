@@ -487,6 +487,7 @@ export class StrokeViewer extends EventTarget {
   }
 
   _placeHome() {
+    this._moved = 2;
     this._mirror.scale.x = this._side;
     if (this._anatomy) {
       this._home.position.copy(ANATOMY_SPOT);
@@ -880,6 +881,7 @@ export class StrokeViewer extends EventTarget {
 
   /** The player frame is the world in AR; a left-hander and a selfie picture each mirror it. */
   _arHome() {
+    this._moved = 2;
     this._mirror.scale.x = this._side * (this._arAnchor.mirror ? -1 : 1);
     this._home.position.set(0, 0, 0);
     this._home.rotation.y = 0;
@@ -1119,7 +1121,11 @@ export class StrokeViewer extends EventTarget {
       const net = this._court.net;
       if (net) net.visible = this._anatomy || this._view === 'court' || this._camera.position.z * this._controls.target.z > 0;
     }
+    // The figure's home has just moved (into or out of AR, mirror, hand). The body's bones lag one draw behind
+    // the racket then, which showed the racket away from the hand while paused, so draw once more.
+    if (this._moved) this._scene.updateMatrixWorld(true);
     this._renderer.render(this._scene, this._activeCamera);
+    if (this._moved && --this._moved > 0) this._invalidate();
     if (c && body && !this._anatomy && !this._ar) {
       const { clientWidth: w, clientHeight: h } = this.container;
       this._callouts.place(this._camera, w, h, this._insets);

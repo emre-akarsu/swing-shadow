@@ -10,6 +10,42 @@ const FOOTWORK_IDS = ['ready_position', 'split_step', 'unit_turn', 'recovery_ste
 const KINDS = [['stroke', 'Strokes'], ['footwork', 'Footwork'], ['drill', 'Drills']];
 const ANKLE_HEIGHT = 0.045; // the ankle joint sits about this share of body height above the floor
 
+// live coaching (docs/LIVE.md)
+const COACH = [
+  ['off', 'Off', 'No tracking, no cues.'],
+  ['light', 'Light', 'Judges your swing, timing with the coach, knee bend, finish height and balance.'],
+  ['better', 'Better', 'Adds shoulder turn, elbow and point of contact, hip to shoulder turn, and draws your skeleton.'],
+];
+const JUDGE_MS = 400; // wait a moment after the coach's rep so that a late swing is still counted
+const CUE_MS = 4500;
+const JOINT_MS = 2000;
+const BONES = [[11, 12], [23, 24], [11, 23], [12, 24], [11, 13], [13, 15], [12, 14], [14, 16], [23, 25], [25, 27], [24, 26], [26, 28], [27, 31], [28, 32]];
+const JOINTS = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 31, 32];
+
+/** Add up the summaries the engine gave for one set or a whole routine. */
+function mergeSummaries(list) {
+  if (!list.length) return null;
+  const worst = new Map(), notJudged = new Set();
+  let reps = 0, swung = 0;
+  for (const s of list) {
+    reps += s.reps ?? 0;
+    swung += s.swung ?? 0;
+    for (const w of s.worst ?? []) {
+      const had = worst.get(w.id);
+      if (had) had.count += w.count; else worst.set(w.id, { ...w });
+    }
+    for (const label of s.notJudged ?? []) notJudged.add(label);
+  }
+  return { reps, swung, top: [...worst.values()].sort((a, b) => b.count - a.count)[0] ?? null, notJudged: [...notJudged] };
+}
+function summaryLines(s) {
+  const lines = [`${s.swung} of ${s.reps} reps swung.`];
+  if (s.top) lines.push(`Most often (${s.top.count}×): ${s.top.cue}`);
+  else if (s.swung) lines.push('No repeated fault seen.');
+  if (s.notJudged.length) lines.push(`Not judged: ${s.notJudged.join(', ').toLowerCase()}.`);
+  return lines;
+}
+
 function loadStyles() {
   const href = new URL('./shadow.css', import.meta.url).href;
   if ([...document.querySelectorAll('link[rel=stylesheet]')].some((l) => l.href === href)) return Promise.resolve();
@@ -60,6 +96,7 @@ export async function shadow(ctx, id) {
     hand: saved.hand === 'left' ? 'left' : 'right',
     speech: saved.speech === true,
     demo: saved.demo !== false,
+    coach: COACH.some(([v]) => v === saved.coach) ? saved.coach : phone ? 'light' : 'better',
     spot: saved.spot && Number.isFinite(saved.spot.x + saved.spot.y + saved.spot.height) ? saved.spot : null,
     routine: saved.routine,
   };
@@ -88,9 +125,14 @@ export async function shadow(ctx, id) {
   const tipsBtn = button('sh-pill sh-tips-btn', 'Show tips', () => { const on = !root.classList.contains('sh-tips'); root.classList.toggle('sh-tips', on); tipsBtn.textContent = on ? 'Hide tips' : 'Show tips'; showControls(); }, { 'data-act': 'tips' });
   const sideBtn = button('sh-pill sh-side-btn', 'Coach to side', () => fitSide(spot().x > 0.5 && fitted ? 'left' : 'right'), { 'data-act': 'side', title: 'Stand the coach at the side of the picture, sized to fit. Press again for the other side.' });
   const watchBtn = button('sh-pill sh-watch', 'Watch ideal swing', () => watchIdeal(), { 'data-act': 'watch' });
+  const setupLine = h('div', { class: 'sh-setup', role: 'status', hidden: true });
+  const cueIcon = h('b', { class: 'sh-chip-icon', 'aria-hidden': 'true' });
+  const cueText = h('span', {});
+  const cueChip = h('div', { class: 'sh-chip', 'aria-live': 'polite', hidden: true }, cueIcon, cueText);
+  const coachBox = h('div', { class: 'sh-coaching' }, setupLine, cueChip);
   const stageEl = h('div', { class: 'sh-stage' }, video, coachHost, touch,
     h('div', { class: 'sh-top' }, h('div', { class: 'sh-left' }, h('div', { class: 'sh-count' }, title, repCount, setCount, speedNote), watchBtn), h('div', { class: 'sh-tools' }, fullBtn, sideBtn, tipsBtn, routineBtn, flip)),
-    banner, h('div', { class: 'sh-lower' }, note, caption), message);
+    coachBox, banner, h('div', { class: 'sh-lower' }, note, caption), message);
 
   const playBtn = button('btn primary sh-play', 'Pause', () => togglePlay());
   const speedBtns = SPEEDS.map((v) => button('seg', `${v}×`, () => setSpeed(v), { 'data-speed': v, 'aria-pressed': 'false' }));
@@ -112,9 +154,11 @@ export async function shadow(ctx, id) {
   };
   const [sizeRow, sizeInput] = range('size', 'Coach size', 0.25, 1.2, 0.01, 0.65, (v) => { spot().height = v; fitted = false; save(); applyAnchor(); });
   const [opacityRow] = range('opacity', 'Coach strength', 0.15, 1, 0.05, prefs.opacity, (v) => { prefs.opacity = v; save(); applyAR(); });
-  const handBtn = button('toggle', 'Left-handed', () => { prefs.hand = prefs.hand === 'left' ? 'right' : 'left'; save(); viewer?.setHand(prefs.hand); paintSettings(); }, { 'data-toggle': 'hand' });
+  const handBtn = button('toggle', 'Left-handed', () => { prefs.hand = prefs.hand === 'left' ? 'right' : 'left'; save(); viewer?.setHand(prefs.hand); ensureCoach(); paintSettings(); }, { 'data-toggle': 'hand' });
   const speechBtn = button('toggle', 'Spoken cues', () => { prefs.speech = !prefs.speech; save(); paintSettings(); if (prefs.speech) say(run.def?.cue ?? 'Spoken cues on.'); else hush(); }, { 'data-toggle': 'speech' });
   const partsBtn = button('toggle', 'Body-part colours', () => { prefs.parts = !prefs.parts; save(); applyAR(); applyAnchor(); paintSettings(); }, { 'data-toggle': 'parts' });
+  const coachBtns = COACH.map(([v, t, about]) => button('sh-choice', [h('strong', {}, t), h('span', {}, about)], () => setCoach(v), { 'data-coach': v }));
+  const rateLine = h('p', { class: 'muted sh-rate' });
   const demoBtn = button('toggle', 'Show the ideal swing first', () => { prefs.demo = !prefs.demo; save(); paintSettings(); }, { 'data-toggle': 'demo' });
   const legend = h('div', { class: 'sh-legend' }, [['#ff7a1a', 'Racket arm'], ['#ffd21a', 'Other arm'], ['#1e9bff', 'Trunk'], ['#ff3d8b', 'Racket-side leg'], ['#a374ff', 'Other leg']]
     .map(([c, t]) => h('span', {}, h('i', { style: `background:${c}` }), t)));
@@ -122,6 +166,8 @@ export async function shadow(ctx, id) {
   const sheetHead = (text, el) => h('div', { class: 'sh-sheet-head' }, h('h2', {}, text), button('btn small sh-close', 'Close', () => closeSheet(el)));
   const settings = h('div', { class: 'sh-sheet sh-settings', role: 'dialog', 'aria-label': 'Coach settings', hidden: true });
   put(settings, sheetHead('Coach settings', settings),
+    h('h3', {}, 'Coach me'), h('div', { class: 'sh-choices', role: 'group', 'aria-label': 'Coach me' }, coachBtns),
+    h('p', { class: 'muted' }, 'Better needs a recent phone and more battery.'), rateLine,
     h('h3', {}, 'Where the coach stands'), h('div', { class: 'chiprow' }, modeBtns), modeHelp,
     h('h3', {}, 'Which way the coach faces'), h('div', { class: 'chiprow' }, facingBtns),
     sizeRow, opacityRow,
@@ -173,9 +219,9 @@ export async function shadow(ctx, id) {
   }
 
   // ---------------------------------------------------------------- speech
-  function say(text) {
+  function say(text, after) {
     if (!prefs.speech || !text || !('speechSynthesis' in window)) return;
-    speechSynthesis.cancel();
+    if (!after) speechSynthesis.cancel();
     speechSynthesis.speak(new SpeechSynthesisUtterance(text));
   }
   function hush() { if ('speechSynthesis' in window) speechSynthesis.cancel(); }
@@ -193,9 +239,10 @@ export async function shadow(ctx, id) {
     // the feet stay above the coaching caption, the head below the buttons
     // a phone held sideways is very short: the coach gets its own column, the controls keep to the other side
     const short = shape === 'wide' && full && stageEl.clientHeight < 520;
+    const low = shape === 'wide' && !full && innerHeight <= 520;
     // full screen shows the drill and little else, so the coach can be large
     const at = shape === 'tall' ? (full ? { x: 0.66, y: 0.9, height: 0.56 } : { x: 0.67, y: 0.72, height: 0.4 })
-      : short ? { x: 0.8, y: 0.96, height: 0.84 } : full ? { x: 0.8, y: 0.93, height: 0.74 } : { x: 0.83, y: 0.9, height: 0.6 };
+      : short ? { x: 0.8, y: 0.96, height: 0.84 } : low ? { x: 0.82, y: 0.97, height: 0.68 } : full ? { x: 0.8, y: 0.93, height: 0.74 } : { x: 0.83, y: 0.9, height: 0.6 };
     root.dataset.side = side;
     return side === 'left' ? { ...at, x: 1 - at.x } : at;
   };
@@ -308,43 +355,298 @@ export async function shadow(ctx, id) {
     save();
   }, { passive: false });
 
-  // ---------------------------------------------------------------- "On me": pose tracking
-  let pose = null, poseTimer = 0, poseRun = 0, seen = 0, lost = 0;
+  // ---------------------------------------------------------------- live coaching
+  let live = null, liveLoad = null, coach = null, coachKey = '', coachFailed = false, told = false;
+  let setup = null, setupBad = 0, cueTimer = 0, okTimer = 0;
+  let setData = [], allData = []; // engine summaries of the current set and of the finished sets
+  let skeleton = null, lastPose = null, amber = { joints: [], until: 0 };
+  const coaching = () => prefs.coach !== 'off' && !coachFailed;
+  const clock = () => performance.now() / 1000;
+
+  function loadEngine() {
+    liveLoad ??= import('../analyse/live.js').then((m) => { live = m; }).catch((e) => { liveLoad = null; throw e; });
+    return liveLoad;
+  }
+  /** Keep what the engine has counted so far, then let it count afresh. */
+  function bank() {
+    if (!coach) return;
+    try {
+      const sum = coach.summary();
+      if (sum?.reps) setData.push(sum);
+      coach.reset();
+    } catch (e) { console.warn('Coaching summary failed:', e); }
+  }
+  /** The engine judges one movement at one speed: make a new one when any of that changes. */
+  function ensureCoach() {
+    const motion = run.def?.motion;
+    const key = coaching() && live && motion && live.supports(motion) ? [prefs.coach, motion, prefs.hand, speedOf()].join('|') : '';
+    if (key === coachKey) return;
+    bank();
+    coachKey = key;
+    coach = null;
+    if (key) coach = live.createLiveCoach({ tier: prefs.coach, motion, hand: prefs.hand, speed: speedOf() });
+    else showSetup(null);
+  }
+  function hideCue() {
+    clearTimeout(cueTimer);
+    cueChip.hidden = true;
+    root.classList.remove('sh-cueing');
+  }
+  /** The coaching line goes just under the rep count, and lower where a button is in its way. */
+  function placeCoaching() {
+    const from = stageEl.getBoundingClientRect().top;
+    let top = repCount.parentElement.getBoundingClientRect().bottom - from + 6;
+    coachBox.style.top = `${Math.round(top)}px`;
+    const lines = [setupLine, cueChip].filter((e) => !e.hidden);
+    if (!lines.length) return;
+    const around = () => {
+      const r = lines.map((e) => e.getBoundingClientRect());
+      return { left: Math.min(...r.map((b) => b.left)), right: Math.max(...r.map((b) => b.right)), top: r[0].top, bottom: r.at(-1).bottom };
+    };
+    const pills = [watchBtn, ...stageEl.querySelectorAll('.sh-tools .sh-pill')].map((e) => e.getBoundingClientRect()).filter((r) => r.width).sort((a, b) => a.top - b.top);
+    for (const o of pills) {
+      const r = around();
+      if (o.left < r.right && o.right > r.left && o.top < r.bottom && o.bottom > r.top) {
+        top = o.bottom - from + 6;
+        coachBox.style.top = `${Math.round(top)}px`;
+      }
+    }
+    // a very short picture: stay on it, over the caption for the few seconds it shows
+    const { top: first, bottom: end } = around();
+    const room = stageEl.clientHeight - (end - first) - 4;
+    if (top > room) coachBox.style.top = `${Math.max(0, Math.round(room))}px`;
+  }
+  function showSetup(next) {
+    if (!next) {
+      setup = null;
+      setupBad = 0;
+      clearTimeout(okTimer);
+      setupLine.hidden = true;
+      root.classList.remove('sh-unset');
+      return;
+    }
+    if (next.ok) {
+      setupBad = 0;
+      if (setup?.ok) return;
+      root.classList.remove('sh-unset');
+      setupLine.textContent = 'Tracking you';
+      setupLine.classList.add('ok');
+      setupLine.hidden = false;
+      placeCoaching();
+      clearTimeout(okTimer);
+      okTimer = setTimeout(() => { setupLine.hidden = true; placeCoaching(); }, 1600);
+    } else {
+      setupBad ||= performance.now();
+      // one poor frame is not worth a message
+      if (performance.now() - setupBad < 500) return;
+      clearTimeout(okTimer);
+      hideCue();
+      setupLine.textContent = next.text;
+      setupLine.classList.remove('ok');
+      setupLine.hidden = false;
+      root.classList.add('sh-unset');
+      placeCoaching();
+    }
+    setup = next;
+  }
+  function showCue(kind, text) {
+    hideCue();
+    cueChip.dataset.kind = kind;
+    cueIcon.textContent = kind === 'good' ? '✓' : kind === 'off' ? '!' : '–';
+    cueText.textContent = text;
+    cueChip.hidden = false;
+    root.classList.add('sh-cueing');
+    placeCoaching();
+    cueTimer = setTimeout(hideCue, CUE_MS);
+  }
+  /** Judge the person against the coach's rep that has just ended. */
+  function judge(times) {
+    if (!coaching() || demoing || !times) return;
+    ensureCoach();
+    if (!coach) {
+      if (live && !live.supports(run.def.motion) && run.reps === 1) showCue('none', 'Not judged: no coaching for this movement yet.');
+      return;
+    }
+    let got;
+    try { got = coach.rep(times); } catch (e) { coachingBroke(e); return; }
+    if (!got || (setup && !setup.ok)) return; // the setup line says what to fix
+    const findings = got.findings ?? [];
+    const kind = !got.judged ? 'none' : !got.swung || findings.some((f) => f.state === 'off') ? 'off' : findings.some((f) => f.state === 'good') ? 'good' : 'none';
+    const text = kind === 'none' ? (got.cue ? `Not judged. ${got.cue.replace(/^not judged[.:]? */i, '')}`.trim() : 'Not judged') : got.cue;
+    showCue(kind, text);
+    say(got.cue);
+    amber = { joints: got.judged ? got.joints ?? [] : [], until: performance.now() + JOINT_MS };
+    drawPose();
+    setTimeout(() => { if (alive) drawPose(); }, JOINT_MS + 30);
+  }
+  function coachingBroke(e) {
+    console.warn('Coaching is not available:', e);
+    if (!alive) return;
+    coachFailed = true;
+    coach = null;
+    coachKey = '';
+    hideCue();
+    showSetup(null);
+    removeSkeleton();
+    if (!told) showNote('Coaching could not start on this device. Carry on without it.');
+    told = true;
+    paintSettings();
+    stopTracking();
+    startTracking(); // "On me" still needs it
+  }
+  function setCoach(value) {
+    if (value === prefs.coach && !coachFailed) return;
+    bank();
+    coach = null;
+    coachKey = '';
+    prefs.coach = value;
+    save();
+    coachFailed = told = false;
+    hideCue();
+    showSetup(null);
+    removeSkeleton();
+    stopTracking();
+    showNote('');
+    paintSettings();
+    startTracking();
+  }
+
+  // the person's skeleton over their own picture ("Better" only)
+  function removeSkeleton() {
+    skeleton?.remove();
+    skeleton = null;
+  }
+  function drawPose() {
+    if (prefs.coach !== 'better' || !coaching() || source !== 'camera' || demoing || !rateTimer) { removeSkeleton(); return; }
+    if (!skeleton) {
+      skeleton = h('canvas', { class: 'sh-skeleton', 'aria-hidden': 'true' });
+      video.after(skeleton);
+    }
+    const W = stageEl.clientWidth, H = stageEl.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (skeleton.width !== Math.round(W * dpr) || skeleton.height !== Math.round(H * dpr)) {
+      skeleton.width = Math.round(W * dpr);
+      skeleton.height = Math.round(H * dpr);
+    }
+    const g = skeleton.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, skeleton.width, skeleton.height);
+    const lm = lastPose, vw = video.videoWidth, vh = video.videoHeight;
+    if (!lm || !vw) return;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // the video covers the stage, cropped about its centre, and the front camera is shown mirrored
+    const k = Math.max(W / vw, H / vh);
+    const pt = (i) => {
+      const x = lm[i].x * vw * k - (vw * k - W) / 2;
+      return [mirrored ? W - x : x, lm[i].y * vh * k - (vh * k - H) / 2];
+    };
+    const sure = (i) => (lm[i]?.visibility ?? 0) > 0.5;
+    const marked = performance.now() < amber.until ? new Set(amber.joints) : new Set();
+    g.lineCap = 'round';
+    for (const [a, b] of BONES) {
+      if (!sure(a) || !sure(b)) continue;
+      g.strokeStyle = marked.has(a) && marked.has(b) ? '#ffb020' : '#ffffffcc';
+      g.lineWidth = marked.has(a) && marked.has(b) ? 6 : 3;
+      g.beginPath(); g.moveTo(...pt(a)); g.lineTo(...pt(b)); g.stroke();
+    }
+    for (const i of JOINTS) {
+      if (!sure(i)) continue;
+      g.fillStyle = marked.has(i) ? '#ffb020' : '#ffffff';
+      g.beginPath(); g.arc(...pt(i), marked.has(i) ? 8 : 4, 0, 7); g.fill();
+    }
+  }
+
+  // ---------------------------------------------------------------- pose tracking, for coaching and "On me"
+  let poseName = '', poseLoad = null, poseTimer = 0, poseRun = 0, seen = 0, lost = 0, stamp = 0;
+  let marks = [], rateTimer = 0;
+
+  /** One pose model at a time; asking for the other one closes the old. */
+  function getPose(name) {
+    if (name !== poseName) {
+      poseName = name;
+      poseLoad?.then((old) => old.close(), () => {});
+      poseLoad = import('../analyse/pose.js').then(({ loadModel }) => loadModel(name)).then((m) => m.landmarker);
+      poseLoad.catch(() => { if (poseName === name) { poseName = ''; poseLoad = null; } });
+    }
+    return poseLoad;
+  }
+  function paintRate() {
+    const now = performance.now();
+    while (marks.length && now - marks[0] > 4000) marks.shift();
+    const span = marks.length > 1 ? marks[marks.length - 1] - marks[0] : 0;
+    const n = span ? ((marks.length - 1) * 1000) / span : 0;
+    rateLine.textContent = !rateTimer ? (prefs.coach === 'off' ? '' : 'Tracking: not running')
+      : n ? `Tracking: ${n < 1 ? 'under 1 frame' : n < 1.5 ? '1 frame' : `${Math.round(n)} frames`} a second` : 'Tracking: starting';
+  }
 
   async function startTracking() {
     const mine = ++poseRun;
     clearTimeout(poseTimer);
-    if (prefs.mode !== 'onme' || source !== 'camera' || demoing) return;
-    showNote('Finding you…', 0);
-    try {
-      if (!pose) {
-        const { loadModel } = await import('../analyse/pose.js');
-        const made = await loadModel(phone ? 'lite' : 'full');
-        if (!alive || pose) { made.landmarker.close(); if (!alive) return; } else pose = made.landmarker;
+    const onme = () => prefs.mode === 'onme';
+    if ((!onme() && !coaching()) || source !== 'camera' || demoing) { removeSkeleton(); return; }
+    const keep = () => !note.hidden && note.textContent.startsWith('Coaching'); // said once: let it be read
+    if (onme() && !keep()) showNote('Finding you…', 0);
+    if (coaching()) {
+      try { await loadEngine(); } catch (e) {
+        if (alive && mine === poseRun) coachingBroke(e);
+        return; // coachingBroke has started tracking again where "On me" needs it
       }
+      if (!alive || mine !== poseRun) return;
+      ensureCoach();
+    }
+    let pose;
+    const tier = () => (coaching() ? live.TIERS[prefs.coach] : null);
+    try {
+      pose = await getPose(tier()?.model ?? (phone ? 'lite' : 'full'));
     } catch (e) {
       console.warn('Body tracking is not available:', e);
-      if (alive && mine === poseRun) fallBackToBeside('Body tracking could not start on this device, so the coach stands beside you.');
+      if (!alive || mine !== poseRun) return;
+      const why = onme() ? 'Body tracking could not start on this device, so the coach stands beside you.' : '';
+      if (coaching()) coachingBroke(e);
+      if (why) fallBackToBeside(why);
       return;
     }
     if (mine !== poseRun || !alive) return;
-    let stamp = performance.now(), lastTime = -1, failures = 0;
+    let lastTime = -1, failures = 0;
+    marks = [];
+    clearInterval(rateTimer);
+    rateTimer = setInterval(paintRate, 500);
+    const period = tier() ? 1000 / tier().fps : 90;
     const tick = () => {
       if (!alive || mine !== poseRun) return;
-      let wait = 90;
+      let wait = Math.min(period, 30); // no new picture yet: look again soon
       if (!document.hidden && video.readyState >= 2 && video.currentTime !== lastTime) {
         lastTime = video.currentTime;
         const began = performance.now();
         try {
           stamp = Math.max(stamp + 1, began);
           const result = pose.detectForVideo(video, stamp);
-          readPose(result.landmarks?.[0], result.worldLandmarks?.[0]);
+          const lm = result.landmarks?.[0] ?? null, wl = result.worldLandmarks?.[0] ?? null;
+          marks.push(began);
+          if (onme()) readPose(lm, wl);
+          lastPose = lm;
+          if (coaching()) {
+            ensureCoach();
+            if (coach) {
+              try {
+                coach.push({ t: began / 1000, lm, wl, width: video.videoWidth, height: video.videoHeight });
+                showSetup(coach.setup());
+              } catch (e) { coachingBroke(e); return; }
+            }
+          }
+          drawPose();
           failures = 0;
         } catch (e) {
           console.warn('Body tracking failed on a frame:', e);
-          if (++failures > 3) { fallBackToBeside('Body tracking stopped working, so the coach stands beside you.'); return; }
+          if (++failures > 3) {
+            const why = onme() ? 'Body tracking stopped working, so the coach stands beside you.' : '';
+            if (coaching()) coachingBroke(e);
+            if (why) fallBackToBeside(why);
+            return;
+          }
         }
-        wait = Math.max(wait, (performance.now() - began) * 2); // leave time for drawing the coach
+        const took = performance.now() - began;
+        // leave time for drawing the coach
+        wait = tier() ? Math.max(period - took, took, 5) : Math.max(period, took * 2);
       }
       poseTimer = setTimeout(tick, wait);
     };
@@ -353,11 +655,17 @@ export async function shadow(ctx, id) {
   function stopTracking() {
     poseRun++;
     clearTimeout(poseTimer);
+    clearInterval(rateTimer);
+    rateTimer = 0;
     cancelAnimationFrame(anchorRaf);
     anchorRaf = 0;
     tracked = shown = null;
     poseFacing = null;
     seen = lost = 0;
+    lastPose = null;
+    removeSkeleton();
+    showSetup(null);
+    paintRate();
   }
   function fallBackToBeside(why) {
     stopTracking();
@@ -365,6 +673,7 @@ export async function shadow(ctx, id) {
     paintSettings();
     applyAnchor();
     showNote(why);
+    startTracking();
   }
 
   /** Home point and standing height of the person, in picture coordinates of the stage. */
@@ -374,7 +683,8 @@ export async function shadow(ctx, id) {
     const bodySeen = lm && vis(11) + vis(12) > 1 && vis(23) + vis(24) > 1;
     const feetSeen = bodySeen && vis(27) > 0.45 && vis(28) > 0.45 && lm[27].y < 1.03 && lm[28].y < 1.03;
     if (!feetSeen) {
-      if (++lost === 8) showNote(bodySeen ? 'Step back until your feet are in the picture.' : 'No one found yet. Stand where your whole body shows.', 0);
+      // while coaching, the setup line at the top says what to fix
+      if (++lost === 8 && !coach) showNote(bodySeen ? 'Step back until your feet are in the picture.' : 'No one found yet. Stand where your whole body shows.', 0);
       return;
     }
     lost = 0;
@@ -408,7 +718,7 @@ export async function shadow(ctx, id) {
       // change only when clearly past the half-way line
       if (poseFacing === null || (nearest !== poseFacing && away(poseFacing) > 60)) { poseFacing = nearest; applyAnchor(); }
     }
-    if (++seen === 1 || !note.hidden) showNote('');
+    if ((++seen === 1 || (!coach && !note.hidden)) && !note.textContent.startsWith('Coaching')) showNote('');
     if (!anchorRaf) anchorRaf = requestAnimationFrame((n) => glide(n, n - 33));
   }
 
@@ -435,6 +745,8 @@ export async function shadow(ctx, id) {
       ? 'The coach follows your feet and takes your height, so the shadow sits on you. Keep your whole body in the picture.'
       : 'Drag on the picture to move the coach. Pinch, scroll or use the slider to resize.';
     sizeRow.hidden = prefs.mode === 'onme';
+    for (const b of coachBtns) b.setAttribute('aria-pressed', String(b.dataset.coach === prefs.coach));
+    paintRate();
   }
 
   // ---------------------------------------------------------------- camera
@@ -506,7 +818,7 @@ export async function shadow(ctx, id) {
     message.hidden = false;
   }
   let hasSample = false;
-  fetch(new URL('../../assets/sample/forehand.mp4', import.meta.url)).then((r) => { hasSample = r.ok; if (r.ok && !message.hidden && !message.querySelector('[data-act=sample]')) message.querySelector('.sh-actions')?.prepend(button('btn primary', 'Use the sample video', () => useSample(), { 'data-act': 'sample' })); }).catch(() => {});
+  fetch(new URL('../../assets/sample/forehand.mp4', import.meta.url)).then((r) => { hasSample = r.ok; if (r.ok && !message.hidden && !message.querySelector('[data-act=sample]')) { message.querySelector('[data-act=practice]')?.classList.remove('primary'); message.querySelector('.sh-actions')?.prepend(button('btn primary', 'Use the sample video', () => useSample(), { 'data-act': 'sample' })); } }).catch(() => {});
   /** A short built-in clip of a player stands in for the camera picture, so the coach can be tried anywhere. */
   async function useSample() {
     const seq = ++cameraSeq;
@@ -580,7 +892,9 @@ export async function shadow(ctx, id) {
 
   function setSpeed(v) {
     run.speed = v;
+    if (times) times.ok = false; // a rep played at two speeds is not judged
     viewer?.setSpeed(speedOf());
+    ensureCoach();
     paintRun();
   }
 
@@ -604,49 +918,87 @@ export async function shadow(ctx, id) {
     banner.hidden = false;
   }
 
+  let times = null, judgeTimer = 0, lastSet = null; // lastSet: what to show about the set just finished
+
   /** Stand still for a moment, then play one rep. */
   function getReady(ms, first) {
     clearTimeout(readyTimer);
     run.state = 'ready';
     if (first) {
       const focus = run.set === 0 && run.routine.focus?.length ? h('small', {}, `Think about: ${run.routine.focus.join(' · ')}`) : null;
-      showBanner(`Get ready · ${setName(run.def.motion)}`, run.def.cue, focus);
+      const sum = lastSet ? h('div', { class: 'sh-summary' }, h('b', {}, `Set ${lastSet.set} coaching`), lastSet.lines.map((t) => h('small', {}, t))) : null;
+      if (sum) { hideCue(); ms = Math.max(ms, 7000); }
+      showBanner(`Get ready · ${setName(run.def.motion)}`, run.def.cue, sum ?? focus);
+      banner.classList.toggle('sh-has-summary', !!sum);
       caption.hidden = true; // the banner carries the cue until the first rep starts
-      say(run.def.cue);
+      say(run.def.cue, !!sum);
     } else showBanner('Get ready', `Rep ${run.reps + 1} of ${repsOf()}`);
     paintRun();
     if (run.paused || run.held) return;
     readyTimer = setTimeout(() => {
       if (!alive) return;
       banner.hidden = true;
+      banner.classList.remove('sh-has-summary');
+      lastSet = null;
       caption.hidden = false;
       caption.setAttribute('aria-expanded', 'false');
       run.state = 'playing';
       run.last = 0;
+      times = null;
       viewer.setTime(0);
       viewer.play();
+      times = { start: clock(), contact: null, ok: true };
       paintRun();
     }, ms);
     // show the start pose while waiting, after a short look at the finish
     if (!first) readyTimer2 = setTimeout(() => { if (alive && run.state === 'ready') viewer.setTime(0); }, ms * 0.45);
   }
   let readyTimer2 = 0;
-  const clearTimers = () => { clearTimeout(readyTimer); clearTimeout(readyTimer2); };
+  const clearTimers = () => { clearTimeout(readyTimer); clearTimeout(readyTimer2); clearTimeout(judgeTimer); };
 
   function onTime(t) {
     if (run.state !== 'playing' || !viewer) return;
     const d = viewer.duration;
+    const rate = viewer.speed || speedOf();
+    if (times && times.contact === null && t >= viewer.contactTime) times.contact = clock() - (t - viewer.contactTime) / rate;
     const finished = d > 0 && (t >= d - 0.002 || t < run.last - d / 2);
     run.last = t;
     if (!finished) return;
     viewer.pause();
     run.reps++;
-    if (run.reps < repsOf()) { getReady(1300, false); return; }
+    const rep = times?.ok ? { start: times.start, contact: times.contact ?? times.start + viewer.contactTime / rate, end: clock() } : null;
+    times = null;
+    const last = run.reps >= repsOf();
+    if (!coaching()) { if (last) endSet(); else getReady(1300, false); return; }
+    clearTimeout(judgeTimer);
+    if (last) {
+      run.state = 'settling';
+      judgeTimer = setTimeout(() => { if (!alive) return; judge(rep); endSet(); }, JUDGE_MS);
+      paintRun();
+    } else {
+      judgeTimer = setTimeout(() => { if (alive) judge(rep); }, JUDGE_MS);
+      getReady(1300, false);
+    }
+  }
+
+  function endSet() {
+    bank();
+    const sum = mergeSummaries(setData);
+    allData.push(...setData);
+    setData = [];
+    const unjudged = coaching() && live && !live.supports(run.def.motion);
+    lastSet = sum ? { set: run.set + 1, lines: summaryLines(sum) } : unjudged ? { set: run.set + 1, lines: ['This movement is not judged yet.'] } : null;
     if (run.set + 1 < run.routine.sets.length) { goSet(run.set + 1); return; }
     run.state = 'done';
+    const total = mergeSummaries(allData);
+    const line = total ? summaryLines(total).join(' ') : lastSet?.lines.join(' ');
+    lastSet = null;
+    if (line) hideCue();
+    banner.classList.toggle('sh-has-summary', !!line);
     showBanner('Routine done', `${run.routine.title}. Shake your arm out, then go again or pick another.`,
-      h('span', { class: 'sh-actions' }, button('btn primary', 'Again', () => goSet(0, true)), button('btn', 'Pick a routine', () => openSheet(picker))));
-    say('Routine done.');
+      [line ? h('small', { class: 'sh-coaching-total' }, `Coaching: ${line}`) : null,
+        h('span', { class: 'sh-actions' }, button('btn primary', 'Again', () => goSet(0, true)), button('btn', 'Pick a routine', () => openSheet(picker)))]);
+    say('Routine done.', !!line);
     paintRun();
   }
 
@@ -680,6 +1032,7 @@ export async function shadow(ctx, id) {
     closeSheet(settings);
     closeSheet(picker);
     stopTracking();
+    hideCue();
     showNote('');
     hush();
     hideDrill(false);
@@ -719,9 +1072,10 @@ export async function shadow(ctx, id) {
   }
   /** The "Watch ideal swing" button: the routine waits until the demo is left. */
   function watchIdeal() {
-    if (!viewer || demoing || !run.def || run.state === 'loading') return;
+    if (!viewer || demoing || !run.def || run.state === 'loading' || run.state === 'settling') return;
     const back = { state: run.state, time: viewer.time };
     clearTimers();
+    if (times) times.ok = false;
     viewer.pause();
     resumeTo = back;
     openDemo('Back to drill');
@@ -739,12 +1093,19 @@ export async function shadow(ctx, id) {
     closeDemo();
     viewer?.pause();
     if (wantDemo) hideDrill(true);
+    bank();
+    allData.push(...setData);
+    setData = [];
+    if (restart) { allData = []; lastSet = null; }
+    hideCue();
+    times = null;
     run.set = next;
     run.def = run.routine.sets[next];
     run.reps = 0;
     run.state = 'loading';
     if (restart) run.paused = false;
     paintRun();
+    banner.classList.remove('sh-has-summary');
     showBanner('Loading', setName(run.def.motion));
     caption.hidden = true;
     // footwork patterns have a motion file only
@@ -768,6 +1129,7 @@ export async function shadow(ctx, id) {
     applyAR();
     applyAnchor();
     paintCaption(viewer.getPhases()[0]?.id);
+    ensureCoach();
     getReady(2600, true);
   }
 
@@ -775,6 +1137,10 @@ export async function shadow(ctx, id) {
     run.routine = routine;
     run.speed = null;
     run.fresh = true;
+    bank();
+    allData = [];
+    setData = [];
+    lastSet = null;
     if (fromUser) {
       run.paused = false;
       prefs.routine = routine.id;
@@ -789,20 +1155,22 @@ export async function shadow(ctx, id) {
     if (run.state === 'done') { goSet(0, true); return; }
     run.paused = !run.paused;
     if (run.paused) {
-      clearTimers();
+      if (run.state !== 'settling') clearTimers(); // a finished set still moves on, then waits
+      if (times) times.ok = false;
       viewer?.pause();
       hush();
     } else {
       caption.setAttribute('aria-expanded', 'false');
       if (run.state === 'ready') getReady(800, false);
-      else viewer?.play();
+      else if (run.state === 'playing') viewer?.play();
     }
     paintRun();
   }
   // the routine waits while there is no picture to practise against
   function holdRun() {
     run.held = true;
-    clearTimers();
+    if (run.state !== 'settling') clearTimers();
+    if (times) times.ok = false;
     if (!demoing) viewer?.pause(); // the demo needs no camera and keeps playing
   }
   function resume() {
@@ -831,10 +1199,11 @@ export async function shadow(ctx, id) {
     clearTimers();
     clearTimeout(noteTimer);
     stopTracking();
+    hideCue();
     stopCamera();
     hush();
-    pose?.close();
-    pose = null;
+    poseLoad?.then((p) => p.close(), () => {});
+    poseLoad = null;
     viewer?.dispose();
     viewer = null;
     wake?.release().catch(() => {});
@@ -846,6 +1215,7 @@ export async function shadow(ctx, id) {
     get viewer() { return viewer; }, get stream() { return stream; }, get anchor() { return lastAnchor; },
     get demo() { return demo; }, get state() { return run.state; },
     get mirrored() { return mirrored; }, get tracked() { return tracked; }, get source() { return source; },
+    get coach() { return coach; }, get tracking() { return !!rateTimer; },
   };
 
   const viewerReady = (async () => {
@@ -870,7 +1240,7 @@ export async function shadow(ctx, id) {
     }
   })();
 
-  const watcher = new ResizeObserver(() => { if (alive && stageEl.clientWidth) { tracked = shown = null; applyAnchor(); } });
+  const watcher = new ResizeObserver(() => { if (alive && stageEl.clientWidth) { tracked = shown = null; applyAnchor(); placeCoaching(); drawPose(); } });
   watcher.observe(stageEl);
   const release = cleanup;
   cleanup = () => { watcher.disconnect(); release(); };

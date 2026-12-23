@@ -165,3 +165,114 @@ html.sh-noscroll, html.sh-noscroll body { overflow: hidden; }
   .sh:not(.sh-full) .sh-caption .sh-text { display: none; }
   .sh:not(.sh-full) .sh-caption[aria-expanded="true"] .sh-text { display: block; }
 }
+
+/* live coaching: one line under the rep count, the person's skeleton, the choices in the settings */
+.sh-skeleton { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.sh-coaching { position: absolute; z-index: 1; top: 100px; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0 12px; pointer-events: none; }
+.sh-setup, .sh-chip { max-width: min(440px, 100%); border-radius: 14px; padding: 7px 14px; font-weight: 700; font-size: 1.05rem; line-height: 1.25; text-align: center; }
+.sh-setup { background: var(--warn-soft); color: var(--ink); }
+.sh-setup.ok { background: #000b; color: #7ee2a0; }
+.sh-chip { display: flex; align-items: center; gap: 9px; text-align: left; background: #000d; color: #fff; border: 2px solid #aab4b0; }
+.sh-chip-icon { flex: none; display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: #aab4b0; color: #111; font-size: .95rem; }
+.sh-chip[data-kind="good"] { border-color: #4ade80; }
+.sh-chip[data-kind="good"] .sh-chip-icon { background: #4ade80; }
+.sh-chip[data-kind="off"] { border-color: #ffb020; }
+.sh-chip[data-kind="off"] .sh-chip-icon { background: #ffb020; }
+.sh [hidden].sh-chip, .sh [hidden].sh-setup { display: none; }
+.sh.sh-demo .sh-coaching, .sh.sh-demo .sh-skeleton { display: none; }
+/* the small "Rep 2 of 5" box says nothing the rep count does not: it makes way for a cue or a setup line */
+.sh.sh-cueing:not([data-state="done"]) .sh-banner:not(.sh-has-summary), .sh.sh-unset[data-reps]:not([data-state="done"]):not([data-reps="0"]) .sh-banner:not(.sh-has-summary) { display: none; }
+.sh-summary { display: grid; gap: 1px; margin-top: 4px; }
+.sh-summary b { color: #7fe0ff; font-size: .85rem; }
+.sh-banner .sh-summary small, .sh-coaching-total { opacity: .95; font-size: .86rem; }
+.sh.sh-full .sh-banner.sh-has-summary { grid-auto-flow: row; gap: 3px; width: min(440px, calc(100% - 32px)); padding: 8px 14px; }
+.sh-choices { display: grid; gap: 6px; }
+.sh-choice { display: grid; gap: 1px; text-align: left; border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 7px 10px; }
+.sh-choice span { font-size: .8rem; line-height: 1.35; color: var(--ink-2); }
+.sh-choice[aria-pressed="true"] { border: 2px solid var(--clay); padding: 6px 9px; }
+.sh-rate:empty { display: none; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .sh-setup, .sh-chip { font-size: .9rem; padding: 4px 10px; max-width: min(380px, 56%); }
+  .sh-chip-icon { width: 20px; height: 20px; font-size: .8rem; }
+  .sh-banner.sh-has-summary { top: 58%; padding: 6px 12px; gap: 1px; }
+  .sh-banner.sh-has-summary > span:not(.sh-actions) { display: none; }
+  .sh.sh-full .sh-banner.sh-has-summary { top: calc(48px + env(safe-area-inset-top)); }
+}
+/* a tall phone: the buttons run down the right side, so the line sits beside them, high above the player's body */
+@media (max-width: 760px) and (orientation: portrait) {
+  .sh-coaching { align-items: flex-start; padding: 0 146px 0 10px; }
+  .sh:not(.sh-full) .sh-banner.sh-has-summary { top: 52%; }
+  .sh.sh-full .sh-coaching { padding-left: calc(10px + env(safe-area-inset-left)); }
+}
+/* a very short picture has room for one of the two: the coaching note makes way for a few seconds */
+@media (orientation: landscape) and (max-height: 300px) {
+  .sh:not(.sh-full).sh-cueing .sh-caption, .sh:not(.sh-full).sh-unset .sh-caption { visibility: hidden; }
+}
+
+/* ---------------------------------------------------------------- touch targets */
+.sh-bar .btn { min-height: 40px; min-width: 44px; }
+.sh-bar .seg { min-height: 40px; min-width: 40px; }
+.sh-sheet .chip, .sh-sheet .toggle, .sh-sheet .sh-close { min-height: 40px; }
+.sh-sheet .sh-close { min-width: 64px; }
+.sh-range input { height: 40px; margin: 0; }
+/* "Close" stays on show while the sheet scrolls */
+.sh-sheet-head { position: sticky; top: -12px; z-index: 1; background: var(--paper); margin: -12px -14px 8px; padding: 12px 14px 4px; }
+/* the rep count must stay readable over a bright picture, also while the buttons are faded */
+.sh.sh-full .sh-count, .sh.sh-full.sh-idle .sh-count { background: #000b; opacity: 1; }
+
+/* upright phone: the "Get ready" card sits below the column of buttons, not on it */
+@media (max-width: 760px) and (orientation: portrait) {
+  .sh:not(.sh-full) .sh-banner, .sh:not(.sh-full) .sh-banner.sh-has-summary { top: max(200px, 40%); transform: translate(-50%, 0); }
+  .sh.sh-full .sh-banner, .sh.sh-full .sh-banner.sh-has-summary { top: max(calc(300px + env(safe-area-inset-top)), 46%); }
+  /* full screen with tips: the short note only, so that it stays off the coach (tap it for the rest) */
+  .sh.sh-full .sh-caption[aria-expanded="false"] .sh-text { display: none; }
+}
+
+/* a phone held sideways, not in full screen: the routine list opens over the picture and the controls take one row,
+   so that the picture gets the width and the height */
+@media (orientation: landscape) and (max-height: 520px) {
+  body[data-section="shadow"] { --top: 44px; }
+  body[data-section="shadow"] .layout[data-mode] { min-height: 0; }
+  .sh:not(.sh-full):not(.sh-demo) { --free-l: 0%; --free-r: 30%; grid-template-columns: minmax(0, 1fr); }
+  .sh:not(.sh-full):not(.sh-demo)[data-side="left"] { --free-l: 30%; --free-r: 0%; }
+  .sh:not(.sh-full) .sh-picker { display: none; position: absolute; inset: 0; z-index: 5; border: 0; }
+  .sh:not(.sh-full) .sh-picker.open { display: block; }
+  .sh:not(.sh-full) .sh-picker .sh-close, .sh:not(.sh-full) .sh-pick { display: inline-flex; }
+  .sh:not(.sh-full) .sh-bar { flex-wrap: nowrap; justify-content: safe center; gap: 8px; padding: 4px max(8px, env(safe-area-inset-right)) 4px max(8px, env(safe-area-inset-left)); overflow-x: auto; }
+  .sh:not(.sh-full) .sh-bar > * { flex: none; }
+  .sh:not(.sh-full) .sh-bar .btn { padding-inline: 9px; font-size: .86rem; }
+  .sh:not(.sh-full) .sh-transport { gap: 5px; }
+  .sh:not(.sh-full) .sh-top { top: 6px; }
+  .sh:not(.sh-full) .sh-tools { flex: 1; gap: 5px; }
+  .sh:not(.sh-full) .sh-lower { left: calc(8px + var(--free-l)); right: calc(8px + var(--free-r)); bottom: 6px; align-items: flex-start; }
+  .sh:not(.sh-full) .sh-caption { padding: 4px 10px 5px; }
+  .sh:not(.sh-full) .sh-cue { font-size: .95rem; }
+  /* settings: the whole height, on the left, so that the coach stays in view while they are changed */
+  .sh .sh-settings, .sh.sh-full .sh-settings { top: 0; bottom: 0; left: 0; right: auto; width: min(380px, 62%); max-height: none; border-radius: 0 16px 16px 0; }
+  .sh .sh-choices { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .sh .sh-choice { align-content: start; padding: 5px 8px; }
+  .sh .sh-choice span { font-size: .74rem; line-height: 1.25; }
+  .sh .sh-settings h3 { margin: 6px 0 4px; }
+  /* the picture is a narrow strip here: full screen is the way to see the whole body, so it stands out */
+  .sh:not(.sh-full) .sh-full-btn { background: var(--clay); border-color: var(--clay); color: var(--clay-ink); font-weight: 700; }
+  /* "Get ready" sits under the buttons, and gives way to "I cannot see you" */
+  .sh .sh-banner, .sh .sh-banner.sh-has-summary, .sh.sh-full .sh-banner, .sh.sh-full .sh-banner.sh-has-summary { top: calc(50px + env(safe-area-inset-top)); transform: translate(-50%, 0); padding: 5px 12px; }
+  .sh .sh-banner > small { display: none; }
+  .sh.sh-unset:not([data-state="done"]) .sh-banner:not(.sh-has-summary) { display: none; }
+  /* no picture yet: its bar of controls has nothing to control, and the three choices need the room */
+  .sh:has(.sh-message:not([hidden])) .sh-bar { display: none; }
+  .sh .sh-message { padding: 8px 16px; }
+  .sh .sh-message h2 { margin: 0 0 4px; font-size: 1.1rem; }
+  .sh .sh-message p { margin: 0 0 8px; max-width: 70ch; }
+  .sh .sh-message .sh-small { margin: 6px 0 0; }
+  /* full screen: the controls stay a finger wide */
+  .sh.sh-full .sh-bar .btn { min-height: 40px; font-size: .8rem; }
+  .sh.sh-full .sh-bar .seg { padding: 2px 4px; }
+  .sh.sh-full .sh-lower { bottom: calc(54px + env(safe-area-inset-bottom)); }
+}
+/* "Tracking you" waits while the "Get ready" card is up: the two would lie on each other */
+.sh:has(.sh-banner:not([hidden])) .sh-setup.ok { visibility: hidden; }
+/* upright phone: with "I cannot see you" on show, "Get ready" moves down so that both can be read */
+@media (max-width: 760px) and (orientation: portrait) {
+  .sh.sh-unset:not(.sh-full) .sh-banner { top: max(250px, 52%); }
+}
