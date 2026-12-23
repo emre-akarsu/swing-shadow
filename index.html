@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Swing Atlas: a 3D field guide to the tennis stroke</title>
-<meta name="claude:search" content="Swing Atlas: shadow your swing in front of the camera, or check a video of it, then slow fifteen tennis strokes down in 3D around a modelled muscle figure. Sections: Shadow coach, My swing, Strokes, Fix a shot, Feet, Match play, On court, Fitness, Terms.">
+<meta name="claude:search" content="Swing Atlas: shadow your swing in front of the camera, or check a video of it, then slow fifteen tennis strokes down in 3D around a modelled muscle figure. Sections: Shadow coach, My swing, My progress, Strokes, Fix a shot, Feet, Match play, On court, Fitness, Terms.">
 <meta name="description" content="Shadow your swing, check your own video, and slow fifteen tennis strokes down in 3D to see what the hand is doing.">
 <link rel="icon" href="./favicon.svg" type="image/svg+xml">
 <link rel="manifest" href="./manifest.webmanifest">
@@ -15,7 +15,14 @@
 <meta name="apple-mobile-web-app-title" content="Swing Atlas">
 <meta name="theme-color" content="#0b1713">
 <link rel="stylesheet" href="./css/app.css">
-<style>@media (max-width: 420px) { .nav a { flex-basis: 40px; } }</style>
+<style>
+/* ten sections: one line each on a wide screen, and all of them in the bottom bar of a phone */
+@media (min-width: 761px) { .nav { min-width: 0; overflow-x: auto; scrollbar-width: none; } .nav a { white-space: nowrap; } }
+@media (min-width: 981px) and (max-width: 1420px) { .nav { gap: 0; } .nav a { padding-inline: 6px; font-size: .83rem; } .top { gap: 8px; } .top-actions .lbl, .top-actions kbd { display: none; } }
+@media (min-width: 1181px) and (max-width: 1320px) { .brand span { display: none; } }
+@media (max-width: 760px) { .nav a { letter-spacing: -.02em; } }
+@media (max-width: 420px) { .nav { padding-inline: 0; } .nav a { flex-basis: 39px; } }
+</style>
 <script type="importmap">{"imports": {"three": "./vendor/three/build/three.module.js", "three/addons/": "./vendor/three/addons/"}}</script>
 </head>
 <body>

@@ -5,6 +5,7 @@ import { getLook, setLook, onLook, applyLook, outfitPicker } from './outfit.js';
 import { STROKES, loadStroke, loadMotion, strokeInfo } from '../data/strokes/index.js';
 import { createDemo, loadDemoStyles } from './demo.js';
 import { createRecording, createReportView, loadReportEngine, saveReport } from './report.js';
+import { saveSession } from './save-session.js';
 
 const SPEEDS = [0.25, 0.5, 0.75, 1];
 const FACINGS = [['auto', 'Auto'], [180, 'Facing away'], [-90, 'Side-on left'], [90, 'Side-on right'], [0, 'Facing me']];
@@ -848,6 +849,7 @@ export async function shadow(ctx, id) {
     if (!made) return false;
     made.id ??= `r${Date.now()}`;
     const kept = saveReport(made);
+    saveSession((m) => m.fromLiveReport(made)); // also into My progress
     // another routine or set was started meanwhile: it is in the saved list
     if (!alive || seq !== run.seq || demoing) return true;
     closeSheet(settings);

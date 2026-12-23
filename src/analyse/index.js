@@ -5,6 +5,7 @@ import { METRICS, STROKE_TYPES, VIEW_TEXT, rangeKey } from './ranges.js';
 import { extractPoses, openVideo, CancelledError, FPS, MAX_SECONDS } from './pose.js';
 import { drawOverlay, drawSkeleton, phaseAt } from './overlay.js';
 import { createSideBySide } from './mirror.js';
+import { saveSession, removeSession } from '../ui/save-session.js';
 
 function h(tag, attrs, ...kids) {
   const el = tag.startsWith('svg:') ? document.createElementNS('http://www.w3.org/2000/svg', tag.slice(4)) : document.createElement(tag);
@@ -143,6 +144,21 @@ export async function mountAnalyse(container, { theme } = {}) {
   const player = h('div', { class: 'an-player card' }, pair, sbs.cue, controls, timeline,
     h('div', { class: 'an-options' }, handField(), speedField()), actions);
   const summary = h('div', { class: 'an-summary' });
+  // one entry in My progress for each analysed clip; a correction (stroke type, hand, speed) replaces it
+  const savedNote = h('p', { class: 'note an-saved', role: 'status', hidden: true });
+  const progressHref = () => (document.querySelector('.nav') ? '#/profile' : new URL('../../index.html#/profile', import.meta.url).href);
+  let saving = Promise.resolve();
+  function keep(clip) {
+    const result = clip.result, report = clip.report;
+    saving = saving.then(async () => {
+      const id = await saveSession((m) => m.fromVideo({ result, report, name: clip.name, duration: clip.meta.duration, at: clip.at }));
+      if (id && clip.saved && clip.saved !== id) await removeSession(clip.saved);
+      clip.saved = id ?? clip.saved;
+      if (data !== clip) return;
+      savedNote.replaceChildren(...(id ? ['Saved to My progress. ', h('a', { href: progressHref() }, 'See your progress')] : ['This analysis could not be saved to My progress.']));
+      savedNote.hidden = false;
+    });
+  }
   const results = h('section', { class: 'an-results', hidden: true }, player, summary);
 
   const root = h('div', { class: 'an-root' },
@@ -174,6 +190,7 @@ export async function mountAnalyse(container, { theme } = {}) {
     video.load();
     if (url) URL.revokeObjectURL(url);
     url = null; data = null; selected = -1; replay = false;
+    savedNote.hidden = true;
     cancelAnimationFrame(raf);
     errorBox.hidden = true;
     show('idle');
@@ -236,6 +253,9 @@ export async function mountAnalyse(container, { theme } = {}) {
       screen.style.setProperty('--ar', meta.width / meta.height);
       show('done');
       apply(result);
+      data.name = file.name === 'sample-forehand.mp4' ? 'Sample clip' : file.name;
+      data.at = Date.now();
+      keep(data);
       if (result.strokes.length) choose(0, false); else video.currentTime = start;
       loop();
       root.dispatchEvent(new CustomEvent('analyse:done', { bubbles: true, detail: { raw: data.raw, result, report: data.report, delegate: poses.delegate, seconds: poses.seconds } }));
@@ -249,6 +269,7 @@ export async function mountAnalyse(container, { theme } = {}) {
   function recompute() {
     const result = analyse(data.raw, { width: data.meta.width, height: data.meta.height, hand: settings.hand, slowmo: settings.slowmo || 1, overrides: data.overrides, contacts: data.contacts });
     apply(result);
+    keep(data);
     selected = Math.min(selected, result.strokes.length - 1);
     if (selected < 0 && result.strokes.length) selected = 0;
     paintSelection();
@@ -482,6 +503,7 @@ export async function mountAnalyse(container, { theme } = {}) {
     const depth = result.view === 'behind' || result.view === 'front';
     summary.replaceChildren(
       ...[
+        savedNote,
         h('p', { class: 'note' }, `Camera looks ${VIEW_TEXT[result.view]}. Player found in ${seen}% of ${s.frames} frames${s.rejected ? ` (${s.rejected} jumps to another person ignored)` : ''}. ${depth ? 'From this angle the depth direction is guessed: contact in front or behind is not judged, and knee, elbow and rotation angles are rough.' : result.view === 'side' ? 'Side-on suits contact point, knees and elbows; hip-shoulder separation is not reliable.' : 'At an angle, contact point and rotation are rough estimates.'} The racket and ball are not tracked: contact is estimated from the fastest wrist moment and your hand stands in for the racket. Elbow angle and contact position change quickly, so step to the true contact frame and press “Contact is this frame” if the estimate is off.`),
         seen < 70 && h('p', { class: 'note warn' }, 'The player was lost often, so treat the numbers with care.'),
         result.maybeSlowMotion && h('div', { class: 'callout warn an-slowmo' },
