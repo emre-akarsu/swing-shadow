@@ -75,3 +75,31 @@ body[data-section="shadow"] .layout[data-mode] #panel { height: 100%; padding: 0
   .sh-count { max-width: 62%; }
   .sh-cue { font-size: 1rem; }
 }
+
+/* full screen: the picture covers the whole screen, controls float over it */
+html.sh-noscroll, html.sh-noscroll body { overflow: hidden; }
+.sh.sh-full { position: fixed; inset: 0; z-index: 2000; width: 100vw; height: 100dvh; grid-template-columns: minmax(0, 1fr); background: #000; }
+.sh.sh-full .sh-picker { display: none; position: absolute; inset: 0; z-index: 5; border: 0; }
+.sh.sh-full .sh-picker.open { display: block; }
+.sh.sh-full .sh-picker .sh-close, .sh.sh-full .sh-pick { display: inline-flex; }
+.sh.sh-full .sh-main { position: relative; }
+.sh.sh-full .sh-bar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 3; border: 0; background: linear-gradient(transparent, #000b); padding: 14px 8px calc(8px + env(safe-area-inset-bottom)); }
+.sh.sh-full .sh-bar .btn:not(.primary), .sh.sh-full .sh-bar .speeds { background: #000a; color: #fff; border-color: #fff5; }
+.sh.sh-full .sh-bar .seg { color: #fff; }
+.sh.sh-full .sh-lower { bottom: calc(64px + env(safe-area-inset-bottom)); }
+.sh.sh-full .sh-top { top: calc(10px + env(safe-area-inset-top)); }
+.sh.sh-full .sh-video { object-fit: cover; }
+.sh-tools { flex-wrap: wrap; justify-content: flex-end; }
+
+.sh.sh-full .sh-bar .seg { background: transparent; color: #fff; }
+.sh.sh-full .sh-bar .seg[aria-pressed="true"] { background: #fff; color: #111; }
+.sh.sh-full .sh-tools { flex-direction: row; }
+@media (max-width: 760px) and (orientation: portrait) {
+  .sh.sh-full .sh-lower { bottom: calc(96px + env(safe-area-inset-bottom)); }
+  .sh.sh-full .sh-tools { flex-direction: column; }
+}
+/* wide picture: the caption keeps to the left so the coach at the side stays clear */
+@media (orientation: landscape) {
+  .sh.sh-full .sh-lower { align-items: flex-start; right: 36%; }
+  .sh.sh-full .sh-count { max-width: 40%; }
+}

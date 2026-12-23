@@ -80,8 +80,10 @@ export async function shadow(ctx, id) {
   const message = h('div', { class: 'sh-message', hidden: true });
   const flip = button('sh-pill sh-flip', 'Switch camera', () => switchCamera());
   const routineBtn = button('sh-pill sh-pick', 'Routines', () => openSheet(picker), { 'aria-haspopup': 'true' });
+  const fullBtn = button('sh-pill sh-full-btn', 'Full screen', () => setFull(!root.classList.contains('sh-full')), { 'aria-pressed': 'false', 'data-act': 'full' });
+  const sideBtn = button('sh-pill sh-side-btn', 'Coach to side', () => fitSide(spot().x > 0.5 && fitted ? 'left' : 'right'), { 'data-act': 'side', title: 'Stand the coach at the side of the picture, sized to fit. Press again for the other side.' });
   const stageEl = h('div', { class: 'sh-stage' }, video, coachHost, touch,
-    h('div', { class: 'sh-top' }, h('div', { class: 'sh-count' }, title, repCount, setCount, speedNote), h('div', { class: 'sh-tools' }, routineBtn, flip)),
+    h('div', { class: 'sh-top' }, h('div', { class: 'sh-count' }, title, repCount, setCount, speedNote), h('div', { class: 'sh-tools' }, fullBtn, sideBtn, routineBtn, flip)),
     banner, h('div', { class: 'sh-lower' }, note, caption), message);
 
   const playBtn = button('btn primary sh-play', 'Pause', () => togglePlay());
@@ -102,7 +104,7 @@ export async function shadow(ctx, id) {
     const input = h('input', { type: 'range', min, max, step, value, 'data-range': name, oninput: (e) => oninput(Number(e.target.value)) });
     return [h('label', { class: 'sh-range' }, h('span', {}, label), input), input];
   };
-  const [sizeRow, sizeInput] = range('size', 'Coach size', 0.25, 1.2, 0.01, 0.65, (v) => { spot().height = v; save(); applyAnchor(); });
+  const [sizeRow, sizeInput] = range('size', 'Coach size', 0.25, 1.2, 0.01, 0.65, (v) => { spot().height = v; fitted = false; save(); applyAnchor(); });
   const [opacityRow] = range('opacity', 'Coach see-through', 0.15, 0.95, 0.05, prefs.opacity, (v) => { prefs.opacity = v; save(); applyAR(); });
   const handBtn = button('toggle', 'Left-handed', () => { prefs.hand = prefs.hand === 'left' ? 'right' : 'left'; save(); viewer?.setHand(prefs.hand); paintSettings(); }, { 'data-toggle': 'hand' });
   const speechBtn = button('toggle', 'Spoken cues', () => { prefs.speech = !prefs.speech; save(); paintSettings(); if (prefs.speech) say(run.def?.cue ?? 'Spoken cues on.'); else hush(); }, { 'data-toggle': 'speech' });
@@ -171,10 +173,38 @@ export async function shadow(ctx, id) {
 
   // the fixed spot is kept separately for tall and wide pictures
   const shapeOf = () => (stageEl.clientHeight > stageEl.clientWidth ? 'tall' : 'wide');
+  // a spot at the side of the picture where the whole coach, feet to raised racket, stays in view
+  const sideSpot = (shape, side) => {
+    const full = root.classList.contains('sh-full');
+    // the feet stay above the coaching caption, the head below the buttons
+    const at = shape === 'tall' ? { x: 0.67, y: full ? 0.7 : 0.72, height: 0.4 } : { x: 0.83, y: full ? 0.84 : 0.9, height: 0.6 };
+    return side === 'left' ? { ...at, x: 1 - at.x } : at;
+  };
+  let fitted = true;
+  function fitSide(side) {
+    if (prefs.mode === 'onme') setMode('beside');
+    prefs.spot = { shape: shapeOf(), ...sideSpot(shapeOf(), side) };
+    fitted = true;
+    save();
+    applyAnchor();
+  }
+  /** Full screen: the picture fills the whole screen and the controls float over it. */
+  function setFull(on) {
+    root.classList.toggle('sh-full', on);
+    document.documentElement.classList.toggle('sh-noscroll', on);
+    fullBtn.setAttribute('aria-pressed', on);
+    fullBtn.textContent = on ? 'Exit full screen' : 'Full screen';
+    // real browser full screen where it exists (not on iPhone); the page layout above works either way
+    if (on && !document.fullscreenElement) root.requestFullscreen?.({ navigationUI: 'hide' })?.catch?.(() => {});
+    if (!on && document.fullscreenElement) document.exitFullscreen?.()?.catch?.(() => {});
+    requestAnimationFrame(() => { if (!alive) return; if (fitted) fitSide(spot().x > 0.5 ? 'right' : 'left'); else applyAnchor(); });
+  }
+  const onFullChange = () => { if (!document.fullscreenElement && root.classList.contains('sh-full')) setFull(false); };
+  document.addEventListener('fullscreenchange', onFullChange);
   function spot() {
     const shape = shapeOf();
     if (!prefs.spot || prefs.spot.shape !== shape) {
-      prefs.spot = shape === 'tall' ? { shape, x: 0.66, y: 0.7, height: 0.46 } : { shape, x: 0.68, y: 0.76, height: 0.58 };
+      prefs.spot = { shape, ...sideSpot(shape, 'right') };
       if (source === 'practice') prefs.spot.x = 0.5;
     }
     return prefs.spot;
@@ -229,6 +259,7 @@ export async function shadow(ctx, id) {
     p.x = e.clientX; p.y = e.clientY;
     if (pointers.size === 1) {
       const s = spot();
+      fitted = false;
       s.x = clamp(s.x + dx / stageEl.clientWidth, 0.04, 0.96);
       s.y = clamp(s.y + dy / stageEl.clientHeight, 0.2, 1.1);
       applyAnchor();
@@ -667,6 +698,9 @@ export async function shadow(ctx, id) {
   keepAwake();
 
   cleanup = () => {
+    document.removeEventListener('fullscreenchange', onFullChange);
+    document.documentElement.classList.remove('sh-noscroll');
+    if (document.fullscreenElement) document.exitFullscreen?.()?.catch?.(() => {});
     cameraSeq++;
     run.seq++;
     clearTimers();
