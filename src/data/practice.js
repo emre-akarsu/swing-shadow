@@ -2,10 +2,10 @@
 export default [
   {
     id: 'shadow_forehand',
-    name: 'Forehand shadow swings',
+    name: 'Mirror forehands',
     type: 'shadow',
     minutes: 10,
-    level: 'Foundation',
+    level: 'Start here',
     summary: 'Build the shape of the forehand without a ball, slowly enough to check each position.',
     setup: 'A clear space with room to swing, ideally facing a window or mirror, with your racket.',
     steps: [
@@ -20,10 +20,10 @@ export default [
   },
   {
     id: 'shadow_backhand',
-    name: 'Backhand shadow swings',
+    name: 'Mirror backhands',
     type: 'shadow',
     minutes: 10,
-    level: 'Foundation',
+    level: 'Start here',
     summary: 'Groove the turn, drop and drive of your backhand, two hands or one, plus the slice.',
     setup: 'A clear space with your racket. A line on the floor marks the direction of the target.',
     steps: [
@@ -38,10 +38,10 @@ export default [
   },
   {
     id: 'shadow_serve',
-    name: 'Serve shadow swings',
+    name: 'Serve rehearsal',
     type: 'shadow',
     minutes: 12,
-    level: 'Foundation',
+    level: 'Start here',
     summary: 'Learn the serve rhythm and the reach up to contact without worrying about where a ball goes.',
     setup: 'Outdoors or a room with a high ceiling. Stand sideways behind a line, racket in the continental grip.',
     steps: [
@@ -56,10 +56,10 @@ export default [
   },
   {
     id: 'wall_rally_control',
-    name: 'Wall rally for control',
+    name: 'Steady hitting on the wall',
     type: 'wall',
     minutes: 15,
-    level: 'Foundation',
+    level: 'Start here',
     summary: 'Keep a steady rally against a wall to train spacing, early preparation and a repeatable contact.',
     setup: 'A flat wall with a tape line at net height, about 1 m. Stand 6 to 8 m back.',
     steps: [
@@ -73,10 +73,10 @@ export default [
   },
   {
     id: 'wall_volleys',
-    name: 'Wall volleys',
+    name: 'Quick hands at the wall',
     type: 'wall',
     minutes: 10,
-    level: 'Intermediate',
+    level: 'Build',
     summary: 'Short, firm volleys against a wall sharpen your hands and racket face.',
     setup: 'Stand about 3 m from a flat wall with a target square at head height. Continental grip.',
     steps: [
@@ -90,10 +90,10 @@ export default [
   },
   {
     id: 'wall_serve_targets',
-    name: 'Serve targets on a wall',
+    name: 'Box serving on a wall',
     type: 'wall',
     minutes: 15,
-    level: 'Intermediate',
+    level: 'Build',
     summary: 'Practise toss and contact with an instant target when no court is free.',
     setup: 'A wall with a line at about 1 m and a box taped above it. Stand about 12 m back with a basket of balls.',
     steps: [
@@ -107,10 +107,10 @@ export default [
   },
   {
     id: 'partner_crosscourt',
-    name: 'Cross-court consistency',
+    name: 'Deep diagonals',
     type: 'partner',
     minutes: 20,
-    level: 'Intermediate',
+    level: 'Build',
     summary: 'Rally diagonally to build depth, height and recovery under light pressure.',
     setup: 'Half court diagonal. Mark a line across the court halfway between the service line and baseline.',
     steps: [
@@ -124,10 +124,10 @@ export default [
   },
   {
     id: 'partner_approach_volley',
-    name: 'Approach, volley, lob and smash',
+    name: 'Short ball to finish',
     type: 'partner',
     minutes: 20,
-    level: 'Intermediate',
+    level: 'Build',
     summary: 'Practise the whole trip from the baseline to the net, including the ball over your head.',
     setup: 'You start at the baseline. Your partner stands on the other baseline with a basket.',
     steps: [
@@ -140,11 +140,47 @@ export default [
     strokes: ['approach_shot', 'forehand_volley', 'backhand_volley', 'overhead_smash', 'topspin_lob'],
   },
   {
+    id: 'shadow_coach_set',
+    name: 'Coach-led forehand set',
+    type: 'shadow',
+    minutes: 8,
+    level: 'Start here',
+    summary: 'Copy the 3D coach on screen, from quarter speed up to full, with your camera showing how you line up.',
+    setup: 'A clear space to swing, your racket and a device with a camera propped where it can see you. No ball.',
+    steps: [
+      'Open Shadow coach and pick the topspin forehand.',
+      'Follow the slow set first and hold the positions you find hardest.',
+      'Move through the faster sets only while your shape stays the same.',
+      'Finish with one more slow set on the checkpoint you liked least.',
+    ],
+    standard: 'You finish every set in time with the coach and can name the checkpoint to work on next.',
+    strokes: ['forehand_topspin'],
+    links: [{ href: '#/shadow/stroke_forehand_topspin', label: 'Open Shadow coach' }],
+  },
+  {
+    id: 'video_check',
+    name: 'Film one swing, fix one thing',
+    type: 'check',
+    minutes: 15,
+    level: 'Build',
+    summary: 'Record a few swings, compare them with the model using My swing, change one thing and film again.',
+    setup: 'A phone on a stable stand, side-on to you, with your whole body in frame and good light.',
+    steps: [
+      'Film five forehands, with a ball or without.',
+      'Load the clip under Analyse video and pick the clearest swing.',
+      'Compare it with the model through My swing and choose a single change.',
+      'Rehearse that change ten times slowly, then film five more.',
+    ],
+    standard: 'The second clip shows your chosen change on at least 3 of 5 swings.',
+    strokes: ['forehand_topspin'],
+    links: [{ href: '#/analyse', label: 'Open Analyse video' }],
+  },
+  {
     id: 'plan_first_eight_weeks',
-    name: 'First eight weeks',
+    name: 'Eight-week starter',
     type: 'plan',
     minutes: 60,
-    level: 'Foundation',
+    level: 'Start here',
     summary: 'A steady path from first swings to playing points, two or three sessions a week.',
     setup: 'Racket, balls, a court or wall, and a notebook for your pass marks. Warm up before every session.',
     steps: [
@@ -155,22 +191,22 @@ export default [
     standard: 'By week 8: 10-ball cross-court rallies and 5 of 10 second serves in.',
     strokes: ['forehand_topspin', 'backhand_two_handed', 'serve_slice', 'return_of_serve', 'forehand_volley', 'backhand_volley'],
     plan: [
-      { title: 'Week 1', items: ['Ready position and split step', 'Forehand shadow swings', 'Mini rally inside the service lines'] },
-      { title: 'Week 2', items: ['Backhand shadow swings', 'Unit turn on both sides', 'Wall rally: 8 in a row'] },
-      { title: 'Week 3', items: ['Rally from the baseline with high net clearance', 'Recovery steps', 'Wall rally: 12 in a row'] },
-      { title: 'Week 4', items: ['Continental grip', 'Serve shadow swings', 'Serves from the service line into the box'] },
+      { title: 'Week 1', items: ['Wait, watch and hop', 'Mirror forehands', 'Short-court rally inside the service lines'] },
+      { title: 'Week 2', items: ['Mirror backhands', 'Turn and set on both sides', 'Steady hitting on the wall: 8 in a row'] },
+      { title: 'Week 3', items: ['Rally from the baseline with high net clearance', 'Get back after each ball', 'Steady hitting on the wall: 12 in a row'] },
+      { title: 'Week 4', items: ['Continental grip', 'Serve rehearsal', 'Serves from the service line into the box'] },
       { title: 'Week 5', items: ['Serves from the baseline', 'Return the serve deep through the middle', 'Cross-court rally: 6 past the service line'] },
-      { title: 'Week 6', items: ['Forehand and backhand volleys', 'Split before every volley', 'Wall volleys'] },
+      { title: 'Week 6', items: ['Forehand and backhand volleys', 'Split before every volley', 'Quick hands at the wall'] },
       { title: 'Week 7', items: ['Approach the short ball', 'Easy overheads', 'Points that start with an underarm feed'] },
       { title: 'Week 8', items: ['Full serve and return points', 'A practice set', 'Retest rallies and second serves'] },
     ],
   },
   {
     id: 'plan_60_minute_session',
-    name: 'A 60-minute session',
+    name: 'One-hour hit',
     type: 'plan',
     minutes: 60,
-    level: 'Intermediate',
+    level: 'Build',
     summary: 'One balanced hour with a partner: warm up, groove, pressure, serve, play, cool down.',
     setup: 'One court, one partner, at least 30 balls. Pick a single focus before you start.',
     steps: [
@@ -181,7 +217,7 @@ export default [
     standard: 'In the points block, win or lose, use your chosen focus on at least 7 of 10 chances, counted by your partner.',
     strokes: ['forehand_topspin', 'backhand_two_handed', 'serve_flat', 'serve_slice', 'return_of_serve', 'approach_shot'],
     plan: [
-      { title: '0-10 min', items: ['Jog, side shuffles and arm circles', 'Mini rally in the service boxes'] },
+      { title: '0-10 min', items: ['Jog, side shuffles and arm circles', 'Short-court rally in the service boxes'] },
       { title: '10-25 min', items: ['Cross-court forehands, then backhands', 'Aim past halfway between service line and baseline'] },
       { title: '25-35 min', items: ['Short ball: approach and volley', 'Swap roles halfway'] },
       { title: '35-45 min', items: ['Serves to targets, 30 each', 'Partner returns every one in play'] },

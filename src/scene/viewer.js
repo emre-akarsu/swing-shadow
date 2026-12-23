@@ -39,7 +39,7 @@ export class StrokeViewer extends EventTarget {
     this._speed = 1;
     this._playing = false;
     this._hold = 0;
-    this._view = 'court';
+    this._view = 'threequarter';
     this._hand = 'right';
     this._gender = 'male';
     this._lite = false;
@@ -163,7 +163,7 @@ export class StrokeViewer extends EventTarget {
     this._blob.visible = false;
     this._home.add(this._blob);
 
-    this._labels = { right: buildLabel('Done right', COMPARE_COLORS.right), fault: buildLabel('Fault', COMPARE_COLORS.fault) };
+    this._labels = { right: buildLabel('Model swing', COMPARE_COLORS.right), fault: buildLabel('Common error', COMPARE_COLORS.fault) };
     scene.add(this._labels.right, this._labels.fault);
 
     const controls = (this._controls = new OrbitControls(this._camera, canvas));

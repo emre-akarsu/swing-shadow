@@ -15,7 +15,7 @@ export async function analyse(ctx) {
   } catch (e) {
     console.warn('Video analysis is not available:', e);
     if (!ctx.alive()) return;
-    put(host, h('div', { class: 'soon' }, h('h1', {}, 'Analyse video'), h('strong', {}, 'Coming soon'),
+    put(host, h('div', { class: 'soon' }, h('h1', {}, 'My swing'), h('strong', {}, 'Coming soon'),
       h('p', {}, 'Video analysis of your own swing is not ready yet. The stroke library works as usual.'),
       h('p', {}, h('a', { href: '#/strokes' }, 'Back to the strokes'))));
   }

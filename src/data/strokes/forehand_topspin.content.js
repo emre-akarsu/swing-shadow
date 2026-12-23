@@ -1,11 +1,11 @@
 export default {
   id: 'forehand_topspin',
   name: 'Topspin forehand',
-  family: 'groundstrokes',
-  level: 'Foundation',
+  family: 'rally',
+  stage: 1,
+  stageWhy: 'The first swing to own: turn, drop and brush are reused everywhere.',
+  hand: 'loose',
   summary: 'Your everyday rally and pressure shot: a heavy ball that clears the net with room and dips into the court. It should feel like a loose arm being thrown by a turning body.',
-  effort: 75,
-  gripPressure: 4,
   tempo: 'Early, quiet turn. A soft fall of the racket. Then a fast hand up and through.',
   grip: {
     key: 'semiwestern',
@@ -17,7 +17,7 @@ export default {
   power: 'Your right leg pushes, your hips turn, your chest follows, then the upper arm, and the forearm and hand go last. The arm is fast because each part ahead of it starts and then slows.',
   spin: 'The racket climbs from below the ball to meet it, rising about 25 to 35 degrees, with the face near vertical and only slightly closed. The strings brush up while they drive forward. You do not roll your wrist over the ball.',
   steps: [
-    { phase: 'ready', title: 'Ready', text: 'Feet a little wider than your hips, knees soft, weight on the balls of your feet. Hold the racket in front with your left hand on the throat.' },
+    { phase: 'ready', title: 'Ready', text: 'Set your feet just outside hip width, bend your knees a little and stay up on your toes. Carry the racket in front, left hand cradling the throat.' },
     { phase: 'split', title: 'Split step', text: 'Hop lightly as your opponent swings. Land wide with bent knees just after they hit, so you can push off either way.' },
     { phase: 'turn', title: 'Unit turn', text: 'Turn hips and shoulders together and step your right foot out and back into a semi-open stance. Keep both hands on the racket until it reaches about shoulder height. Finish with your back partly showing to the net and your weight on the right leg.' },
     { phase: 'load', title: 'Load', text: 'Set the racket head at or above head height, elbow away from your ribs, tip up and slightly forward, face slightly closed. Stretch your left arm across, parallel to the baseline, palm down. Sink into your right knee.' },

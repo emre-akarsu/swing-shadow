@@ -2,10 +2,10 @@ export default {
   id: 'forehand_volley',
   name: 'Forehand volley',
   family: 'net',
-  level: 'Foundation',
+  stage: 2,
+  stageWhy: 'A short block that teaches contact out in front and the continental hold.',
+  hand: 'firm',
   summary: 'A short, firm block on your forehand side, taken before the bounce. It should feel like catching the ball on the strings and pushing it where you want it.',
-  effort: 35,
-  gripPressure: 7,
   tempo: 'Split, turn, step and hit. Quick to get set, calm through the ball.',
   grip: {
     key: 'continental',

@@ -1,11 +1,11 @@
 export default {
   id: 'backhand_slice',
   name: 'Backhand slice',
-  family: 'groundstrokes',
-  level: 'Intermediate',
+  family: 'rally',
+  stage: 3,
+  stageWhy: 'Builds on the continental hold you meet on the volleys.',
+  hand: 'medium',
   summary: 'A backspin backhand that stays low and buys you time or draws a weak reply. It feels like a smooth, firm glide down and through the back of the ball.',
-  effort: 55,
-  gripPressure: 5,
   tempo: 'High early set, then one calm, continuous move forward.',
   grip: {
     key: 'continental',

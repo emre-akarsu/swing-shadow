@@ -3,13 +3,15 @@ import { h, clear, put, clamp, store, pretty } from './dom.js';
 import { createTelemetry } from './telemetry.js';
 import { createTune } from './tune.js';
 
-export const VIEWS = ['court', 'side', 'behind', 'front', 'top', 'contact', 'wrist'];
+export const VIEWS = ['threequarter', 'court', 'side', 'behind', 'front', 'top', 'contact', 'wrist'];
+export const DEFAULT_VIEW = 'threequarter';
+const VIEW_LABELS = { threequarter: 'Angled', court: 'Wide', side: 'Side on', behind: 'From behind', front: 'Face on', top: 'Bird’s eye', contact: 'At contact', wrist: 'Hand cam' };
 export const SPEEDS = [1, 0.5, 0.25, 0.1];
 
 export function createStage(root) {
   const events = new EventTarget();
   const state = {
-    key: null, duration: 1, contact: 0, phases: [], view: 'court', speed: 1, t: 0, phase: null, ready: false,
+    key: null, duration: 1, contact: 0, phases: [], view: DEFAULT_VIEW, speed: 1, t: 0, phase: null, ready: false,
     opts: { trail: true, ball: true, muscles: store.get('muscles', true), ghostContact: store.get('ghost', false) },
     hand: store.get('hand', 'right'), gender: store.get('gender', 'male'),
     compare: null, // the faults.js entry on show next to the stroke
@@ -27,16 +29,16 @@ export function createStage(root) {
     .map(([key, label]) => ({ key, out: h('b', {}, '–'), label }));
   const wristCard = h('div', { class: 'wrist-card', hidden: true }, microTitle,
     h('dl', {}, wcValues.map((v) => h('div', {}, h('dt', {}, v.label), v.out))));
-  // fault next to the stroke done right: one sentence for each figure
+  // ghost compare (common error next to the model swing): one sentence for each figure
   const cmpFault = h('p', { class: 'cmp-fault' }), cmpRight = h('p', { class: 'cmp-right' }), cmpTitle = h('strong', { class: 'cmp-title' });
-  const compareCard = h('aside', { class: 'compare-card', 'aria-label': 'Fault compared with the stroke done right', hidden: true },
-    h('div', { class: 'cmp-head' }, cmpTitle, h('button', { type: 'button', class: 'btn small cmp-close', onclick: () => clearCompare() }, 'Close comparison')),
+  const compareCard = h('aside', { class: 'compare-card', 'aria-label': 'Ghost compare: common error and model swing', hidden: true },
+    h('div', { class: 'cmp-head' }, cmpTitle, h('button', { type: 'button', class: 'btn small cmp-close', onclick: () => clearCompare() }, 'Close compare')),
     cmpFault, cmpRight);
   const viewport = h('div', { class: 'viewport' }, mount, h('div', { class: 'hud' }, nameTag, phaseTag), wristCard, compareCard, overlay);
 
-  const viewButtons = VIEWS.map((v) => h('button', { type: 'button', class: 'chip', 'data-view': v, 'aria-pressed': 'false', onclick: () => setView(v) }, pretty(v)));
+  const viewButtons = VIEWS.map((v) => h('button', { type: 'button', class: 'chip', 'data-view': v, 'aria-pressed': 'false', onclick: () => setView(v) }, VIEW_LABELS[v]));
   const viewbar = h('div', { class: 'viewbar', role: 'toolbar', 'aria-label': 'Camera view' }, viewButtons,
-    h('button', { type: 'button', class: 'chip quiet', id: 'reset-view', onclick: () => setView('court') }, 'Reset view'));
+    h('button', { type: 'button', class: 'chip quiet', id: 'reset-view', onclick: () => setView(DEFAULT_VIEW) }, 'Recentre'));
 
   const tog = (id, label, on, fn) => h('button', { type: 'button', class: 'toggle', 'data-toggle': id, 'aria-pressed': String(on), onclick: (e) => fn(e.currentTarget) }, label);
   const flag = (id, label) => tog(id, label, state.opts[id], (b) => setOption(id, b.getAttribute('aria-pressed') !== 'true'));
@@ -241,8 +243,8 @@ export function createStage(root) {
     root.classList.toggle('comparing', !!f);
     if (f) {
       cmpTitle.textContent = f.title;
-      put(cmpFault, h('b', {}, 'Fault'), ' ', f.fault);
-      put(cmpRight, h('b', {}, 'Done right'), ' ', f.right);
+      put(cmpFault, h('b', {}, 'Common error'), ' ', f.fault);
+      put(cmpRight, h('b', {}, 'Model swing'), ' ', f.right);
     }
     fitInsets();
   }
@@ -263,6 +265,13 @@ export function createStage(root) {
         v.setTime((state.duration * i) / (n - 1));
         list.push({ ...v.getTelemetry() });
       }
+      // head speed changes fast near contact: look there closely for the peak
+      let peak = Math.max(0, ...list.map((x) => x.headSpeed).filter(Number.isFinite));
+      for (let dt = -0.15; dt <= 0.1; dt += 0.005) {
+        v.setTime(clamp(state.contact + dt, 0, state.duration - 1e-4));
+        peak = Math.max(peak, v.getTelemetry().headSpeed || 0);
+      }
+      state.peakSpeed = peak;
       v.setTime(at);
       if (was) v.play();
     } catch (e) { console.warn('Telemetry sampling failed:', e); }

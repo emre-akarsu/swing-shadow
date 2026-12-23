@@ -1,11 +1,11 @@
 export default {
   id: 'half_volley',
   name: 'Forehand half volley',
-  family: 'transition',
-  level: 'Advanced',
+  family: 'net',
+  stage: 5,
+  stageWhy: 'Needs solid volleys, a low split step and quick judgement of the bounce.',
+  hand: 'firm',
   summary: 'A pickup played just after the bounce, usually while you are caught on the way to the net. Get down, keep the swing tiny and let the strings lift the ball.',
-  effort: 40,
-  gripPressure: 6,
   tempo: 'Short turn, drop low, one smooth lift.',
   grip: {
     key: 'continental',

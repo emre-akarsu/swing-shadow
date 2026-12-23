@@ -172,8 +172,8 @@ export default [
 
   // ---- Footwork (6 patterns, motion ids fw_*) ----
   {
-    id: 'footwork_ready_position', title: 'Ready position', kind: 'footwork',
-    summary: 'Your neutral stance between shots, so you can start either way without undoing anything first.',
+    id: 'footwork_ready_position', title: 'Wait and watch', kind: 'footwork',
+    summary: 'The quiet part of the cycle. A balanced, neutral stance from which either side is one move away.',
     focus: ['Heels light', 'Racket out front', 'Loose hands, quiet head'],
     sets: [
       { motion: 'fw_ready_position', reps: 4, speed: 0.25, cue: 'Bend the knees until weight sits on the balls of your feet.' },
@@ -182,8 +182,8 @@ export default [
     ],
   },
   {
-    id: 'footwork_split_step', title: 'Split step', kind: 'footwork',
-    summary: 'A small hop timed to your opponent hitting, so you land loaded and can push off in any direction.',
+    id: 'footwork_split_step', title: 'Hop as they hit', kind: 'footwork',
+    summary: 'Every ball you receive starts here. A low hop, timed to their swing, puts you on spring-loaded legs just as you learn where the ball is going.',
     focus: ['Hop as they hit', 'Land light on the balls of your feet', 'Far foot pushes'],
     sets: [
       { motion: 'fw_split_step', reps: 4, speed: 0.25, cue: 'Start the small hop as the opponent begins the forward swing.' },
@@ -192,8 +192,8 @@ export default [
     ],
   },
   {
-    id: 'footwork_unit_turn', title: 'Unit turn', kind: 'footwork',
-    summary: 'The first move to the ball: feet, hips, shoulders and racket turn together before you travel far.',
+    id: 'footwork_unit_turn', title: 'Turn and set', kind: 'footwork',
+    summary: 'You have read the side. Turn feet, hips, shoulders and racket together, travel, then plant the leg you will hit from.',
     focus: ['Turn first, run second', 'Both hands on the racket', 'Back shoulder to the fence'],
     sets: [
       { motion: 'fw_unit_turn', reps: 5, speed: 0.25, cue: 'Pivot the near foot so the toes point where you will go.' },
@@ -202,8 +202,8 @@ export default [
     ],
   },
   {
-    id: 'footwork_recovery_steps', title: 'Recovery steps', kind: 'footwork',
-    summary: 'How you get back after a wide ball: stop on the outside leg, push back, then shuffle to a waiting spot.',
+    id: 'footwork_recovery_steps', title: 'Get back', kind: 'footwork',
+    summary: 'The shot is gone and the next one is coming. Stop your momentum, push off and settle where you can cover both of their choices.',
     focus: ['Stop, then go', 'Cross to cover, shuffle to settle', 'Split where you are'],
     sets: [
       { motion: 'fw_recovery_steps', reps: 4, speed: 0.25, cue: 'Brake on the outside leg with the knee bent.' },
@@ -212,8 +212,8 @@ export default [
     ],
   },
   {
-    id: 'footwork_approach_and_volley', title: 'Approach and volley', kind: 'footwork',
-    summary: 'Turning a short ball into a net position: move through the approach, close, split, then step into the volley.',
+    id: 'footwork_approach_and_volley', title: 'Follow a short ball in', kind: 'footwork',
+    summary: 'A ball lands short and you take the chance. Hit on the way through, close in, stop as they swing, then volley.',
     focus: ['Through, not to', 'Split before you volley', 'Follow your ball'],
     sets: [
       { motion: 'fw_approach_and_volley', reps: 4, speed: 0.25, cue: 'Keep your body moving forward through the short ball.' },
@@ -222,8 +222,8 @@ export default [
     ],
   },
   {
-    id: 'footwork_chasing_a_lob', title: 'Chasing a lob', kind: 'footwork',
-    summary: 'Getting back under or behind a ball over your head without ever backpedalling.',
+    id: 'footwork_chasing_a_lob', title: 'Go back for a lob', kind: 'footwork',
+    summary: 'They put it over your head. Turn side-on first, then decide whether to smash it or run it down.',
     focus: ['Turn, never backpedal', 'Run wide of the ball', 'Buy time with height'],
     sets: [
       { motion: 'fw_chasing_a_lob', reps: 4, speed: 0.25, cue: 'Drop the hitting-side foot back and open the hips.' },
@@ -232,9 +232,9 @@ export default [
     ],
   },
 
-  // ---- Practice drills (10, shadow versions: no ball, no partner) ----
+  // ---- On court drills (10, shadow versions: no ball, no partner) ----
   {
-    id: 'drill_shadow_forehand', title: 'Forehand shadow swings', kind: 'drill',
+    id: 'drill_shadow_forehand', title: 'Mirror forehands', kind: 'drill',
     summary: 'Shadow the forehand with no ball, slowly enough to check each position, then at normal speed.',
     focus: ['Left arm across the body', 'Loose wrist, racket below the hand', 'Balanced finish held 3 seconds'],
     sets: [
@@ -245,7 +245,7 @@ export default [
     ],
   },
   {
-    id: 'drill_shadow_backhand', title: 'Backhand shadow swings', kind: 'drill',
+    id: 'drill_shadow_backhand', title: 'Mirror backhands', kind: 'drill',
     summary: 'Shadow the backhand drive and slice with no ball. Use a floor line to mark the target direction.',
     focus: ['Right shoulder toward the ball', 'Drop below contact, drive up', 'Contact in front of the front hip'],
     sets: [
@@ -257,7 +257,7 @@ export default [
     ],
   },
   {
-    id: 'drill_shadow_serve', title: 'Serve shadow swings', kind: 'drill',
+    id: 'drill_shadow_serve', title: 'Serve rehearsal', kind: 'drill',
     summary: 'Shadow the serve with no ball in your hand, learning the rhythm and the reach up to contact.',
     focus: ['Trophy position held', 'Racket drops behind the back', 'Land on the front foot and freeze'],
     sets: [
@@ -269,7 +269,7 @@ export default [
     ],
   },
   {
-    id: 'drill_wall_rally_control', title: 'Wall rally for control', kind: 'drill',
+    id: 'drill_wall_rally_control', title: 'Steady hitting on the wall', kind: 'drill',
     summary: 'Shadow version with no wall or ball: half-pace swings on each wing, then full pace, splitting between swings.',
     focus: ['Smooth half-pace swings', 'Finish a little above the line', 'Split before each swing'],
     sets: [
@@ -281,7 +281,7 @@ export default [
     ],
   },
   {
-    id: 'drill_wall_volleys', title: 'Wall volleys', kind: 'drill',
+    id: 'drill_wall_volleys', title: 'Quick hands at the wall', kind: 'drill',
     summary: 'Shadow volleys with no wall or ball: short, firm punches on each side, alternating with no backswing.',
     focus: ['Set the racket once', 'No backswing past the shoulder', 'Same grip on both sides'],
     sets: [
@@ -293,7 +293,7 @@ export default [
     ],
   },
   {
-    id: 'drill_wall_serve_targets', title: 'Serve targets on a wall', kind: 'drill',
+    id: 'drill_wall_serve_targets', title: 'Box serving on a wall', kind: 'drill',
     summary: 'Shadow the flat, slice and kick serves with no wall, box or balls, keeping an even rhythm throughout.',
     focus: ['Even, easy rhythm', 'Reach up to full extension', 'Land balanced on the front foot'],
     sets: [
@@ -305,7 +305,7 @@ export default [
     ],
   },
   {
-    id: 'drill_partner_crosscourt', title: 'Cross-court consistency', kind: 'drill',
+    id: 'drill_partner_crosscourt', title: 'Deep diagonals', kind: 'drill',
     summary: 'Shadow the cross-court strokes and recovery with no partner or ball, alternating forehand and backhand.',
     focus: ['Finish toward the far diagonal', 'Recover to the middle', 'Stop, push, then split'],
     sets: [
@@ -318,7 +318,7 @@ export default [
     ],
   },
   {
-    id: 'drill_partner_approach_volley', title: 'Approach, volley, lob and smash', kind: 'drill',
+    id: 'drill_partner_approach_volley', title: 'Short ball to finish', kind: 'drill',
     summary: 'Shadow the trip from baseline to net, the lob and the smash, with no partner feeding balls.',
     focus: ['Turn while you run', 'Split on time, then volley', 'Point, then reach up to smash'],
     sets: [
@@ -331,8 +331,8 @@ export default [
     ],
   },
   {
-    id: 'drill_plan_first_eight_weeks', title: 'First eight weeks', kind: 'drill',
-    summary: 'Shadow the strokes from the eight-week plan with no ball or partner, building from slow to full speed.',
+    id: 'drill_plan_first_eight_weeks', title: 'Eight-week starter', kind: 'drill',
+    summary: 'Shadow the strokes from the eight-week starter with no ball or partner, building from slow to full speed.',
     focus: ['Turn as one piece', 'Toss a little right', 'Set early, then hold the finish'],
     sets: [
       { motion: 'forehand_topspin', reps: 6, speed: 0.25, cue: 'Turn as one piece, then let the racket drop loose.' },
@@ -344,7 +344,7 @@ export default [
     ],
   },
   {
-    id: 'drill_plan_60_minute_session', title: 'A 60-minute session', kind: 'drill',
+    id: 'drill_plan_60_minute_session', title: 'One-hour hit', kind: 'drill',
     summary: 'Shadow version of the hour with no partner: warm up, groove the strokes, then serve, return and approach.',
     focus: ['Warm up light', 'One focus through every block', 'Finish with a clear note'],
     sets: [

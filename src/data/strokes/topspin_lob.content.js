@@ -1,11 +1,11 @@
 export default {
   id: 'topspin_lob',
   name: 'Topspin lob',
-  family: 'groundstrokes',
-  level: 'Advanced',
+  family: 'pace',
+  stage: 4,
+  stageWhy: 'A topspin forehand swung more steeply; the drive has to be reliable first.',
+  hand: 'loose',
   summary: 'A forehand that looks like a drive until the last moment, then climbs steeply over a net player and dives behind them. It feels like a fast, loose brush straight up.',
-  effort: 70,
-  gripPressure: 4,
   tempo: 'Same calm turn as your drive, a deeper sink, then a fast upward whip.',
   grip: {
     key: 'semiwestern',

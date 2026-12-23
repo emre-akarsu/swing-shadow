@@ -1,4 +1,4 @@
-// Diagnose, Footwork, Tactics, Practice, Body, Glossary and About.
+// Fix a shot, Feet, Match play, On court, Fitness, Terms and About. Route ids keep their original names.
 import { h, clear, put, pretty, soon, loadData, store } from './dom.js';
 import { courtDiagram } from './court.js';
 import { loadStroke, loadMotion, strokeInfo } from '../data/strokes/index.js';
@@ -38,6 +38,9 @@ export function scoreProblems(problems, query) {
   }).filter((x) => x.score > 0).sort((x, y) => y.score - x.score);
 }
 
+export const PROBLEM_GROUPS = { flight: 'Where the ball goes', timing: 'Timing and contact', serve: 'Serve', net: 'At the net', movement: 'Movement and body' };
+const problemCard = (x) => h('a', { class: 'card link', href: `#/diagnose/${x.id}` }, h('h3', {}, x.problem), h('p', {}, x.intro));
+
 export async function diagnose(ctx, id, query) {
   const [data, faults] = await Promise.all([loadData('diagnose'), loadData('faults')]);
   if (!ctx.alive()) return;
@@ -45,22 +48,27 @@ export async function diagnose(ctx, id, query) {
   const p = data?.find((x) => x.id === id);
   if (!p) {
     ctx.layout('one');
-    if (!data) { put(panel, head('Diagnose', 'What is going wrong?'), soon('The troubleshooting guide')); return; }
-    const grid = h('div', { class: 'cards' });
+    if (!data) { put(panel, head('Coaching', 'Fix a shot'), soon('The troubleshooting guide')); return; }
+    const results = h('div');
+    // grouped by what you see; a search shows one list, best match first
     const paint = (q) => {
-      const found = q.trim() ? scoreProblems(data, q).map((x) => x.p) : data;
-      put(grid, ...(found.length ? found.map((x) => h('a', { class: 'card link', href: `#/diagnose/${x.id}` },
-        h('span', { class: 'eyebrow' }, pretty(x.area)), h('h3', {}, x.problem), h('p', {}, x.intro)))
-        : [h('p', { class: 'muted' }, 'Nothing matched. Try plainer words such as “long”, “net”, “late” or “elbow”.')]));
+      if (!q.trim()) {
+        put(results, ...Object.entries(PROBLEM_GROUPS).map(([key, label]) => h('section', {}, h('h2', {}, label),
+          h('div', { class: 'cards' }, data.filter((x) => x.group === key).map(problemCard)))));
+        return;
+      }
+      const found = scoreProblems(data, q).map((x) => x.p);
+      put(results, found.length ? h('div', { class: 'cards' }, found.map(problemCard))
+        : h('p', { class: 'muted' }, 'No match yet. Short words work best, such as “wide”, “toss”, “late” or “elbow”.'));
     };
     const box = h('textarea', { class: 'field', rows: 2, id: 'diag-text', placeholder: 'For example: my forehand keeps flying long when I am rushed', oninput: (e) => paint(e.target.value) });
-    put(panel, head('Diagnose', 'What is going wrong?', 'Pick the line that sounds like you, or describe it in your own words.'),
-      h('label', { class: 'sr-only', for: 'diag-text' }, 'Describe the problem'), box, grid);
+    put(panel, head('Coaching', 'Fix a shot', 'Find what you keep seeing on court, or type a few words to narrow the list.'),
+      h('label', { class: 'sr-only', for: 'diag-text' }, 'Search problems'), box, results);
     paint('');
     return;
   }
   ctx.layout('three');
-  put(list, itemList('Problems', data, 'diagnose', id, (x) => x.problem));
+  put(list, itemList('Problems', data, 'diagnose', id, (x) => x.problem, (x) => PROBLEM_GROUPS[x.group]));
   scrollCurrent(list);
   const mine = (faults ?? []).filter((f) => f.problem === p.id);
   const compare = (f) => { openComparison(ctx, f); revealStage(); };
@@ -69,17 +77,17 @@ export async function diagnose(ctx, id, query) {
   ctx.stage.events.addEventListener('compare', address);
   ctx.onLeave(() => ctx.stage.events.removeEventListener('compare', address));
   const wanted = mine.find((f) => f.id === query?.get('compare'));
-  put(panel, head(`Diagnose · ${pretty(p.area)}`, p.problem, p.intro),
-    h('div', { class: 'callout' }, h('strong', {}, 'First fix'), h('span', {}, p.firstFix)),
+  put(panel, head(`Fix a shot · ${PROBLEM_GROUPS[p.group]}`, p.problem, p.intro),
+    h('div', { class: 'callout' }, h('strong', {}, 'Try this first'), h('span', {}, p.firstFix)),
     p.id.includes('pain') || p.area === 'body' ? h('p', { class: 'note warn' }, 'General information, not medical advice. Pain that persists or worsens deserves a qualified professional.') : null,
-    h('h2', {}, 'Likely causes, most likely first'),
+    h('h2', {}, 'Why it happens, commonest first'),
     h('ol', { class: 'causes' }, p.causes.map((c, i) => h('li', { class: 'card' }, h('h3', {}, c.title),
-      h('p', {}, h('span', { class: 'label' }, 'How to spot it'), c.sign), h('p', {}, h('span', { class: 'label good' }, 'Fix'), c.fix),
+      h('p', {}, h('span', { class: 'label' }, 'You will notice'), c.sign), h('p', {}, h('span', { class: 'label good' }, 'Fix'), c.fix),
       h('p', { class: 'cue' }, `“${c.cue}”`), h('p', {}, h('span', { class: 'label' }, 'Drill'), c.drill),
       c.demo ? h('button', { type: 'button', class: 'btn primary small', onclick: () => { showDemo(ctx, c.demo); revealStage(); } }, 'Show me') : null,
       c.demo ? h('small', { class: 'muted demo-note' }, demoText(c.demo)) : null,
       mine.filter((f) => f.cause === i).map((f) => h('button', { type: 'button', class: 'btn compare-btn', 'data-compare': f.id, onclick: () => compare(f) },
-        'Compare: fault vs done right'))))));
+        'Ghost compare: fault vs model'))))));
   if (wanted) openComparison(ctx, wanted);
   else if (p.causes[0]?.demo) showDemo(ctx, p.causes[0].demo);
 }
@@ -92,15 +100,15 @@ export async function footwork(ctx, id) {
   const data = await loadData('footwork');
   if (!ctx.alive()) return;
   const { list, panel, stage } = ctx;
-  if (!data) { ctx.layout('one'); put(panel, head('Footwork', 'Getting there'), soon('The footwork guide')); return; }
+  if (!data) { ctx.layout('one'); put(panel, head('Feet', 'Move through the rally'), soon('The footwork guide')); return; }
   const p = data.find((x) => x.id === id) ?? data[0] ?? { id: FOOTWORK[0] };
   ctx.layout('three');
-  put(list, itemList('Patterns', data, 'footwork', p.id, (x) => x.name));
+  put(list, itemList('Patterns', data, 'footwork', p.id, (x) => x.name, (x) => x.group));
   scrollCurrent(list);
-  put(panel, head('Footwork', p.name, p.summary),
-    h('h2', {}, 'Steps'), h('ol', { class: 'numbered' }, (p.steps ?? []).map((s) => h('li', {}, h('strong', {}, s.title), h('span', {}, s.text)))),
-    h('h2', {}, 'Cues'), h('div', { class: 'chiprow' }, (p.cues ?? []).map((c) => h('span', { class: 'cue-pill' }, c))),
-    h('h2', {}, 'Common mistakes'), (p.mistakes ?? []).map((m) => h('article', { class: 'card' }, h('h3', {}, m.fault), h('p', {}, h('span', { class: 'label good' }, 'Change'), m.fix))),
+  put(panel, head(`Feet · ${p.group ?? ''}`, p.name, p.summary),
+    h('h2', {}, 'Step by step'), h('ol', { class: 'numbered' }, (p.steps ?? []).map((s) => h('li', {}, h('strong', {}, s.title), h('span', {}, s.text)))),
+    h('h2', {}, 'Say to yourself'), h('div', { class: 'chiprow' }, (p.cues ?? []).map((c) => h('span', { class: 'cue-pill' }, c))),
+    h('h2', {}, 'Watch out for'), (p.mistakes ?? []).map((m) => h('article', { class: 'card' }, h('h3', {}, m.fault), h('p', {}, h('span', { class: 'label good' }, 'Change'), m.fix))),
     h('h2', {}, 'Muscles at work'), h('ul', { class: 'plain' }, (p.muscles ?? []).map((m) => h('li', {}, h('strong', {}, pretty(m.group)), ` · ${m.side === 'both' ? 'both sides' : m.side} · ${m.role}`))));
   const motion = await loadMotion(p.motion ?? `fw_${p.id}`);
   if (!ctx.alive()) return;
@@ -110,16 +118,16 @@ export async function footwork(ctx, id) {
 }
 
 // ---------- Tactics ----------
-const CATS = { singles: 'Singles', serve_return: 'Serve and return', doubles: 'Doubles', scenario: 'Match scenarios' };
+const CATS = { serve_return: 'Starting the point', singles: 'Rallies', scenario: 'Pattern plays', doubles: 'Doubles' };
 
 export async function tactics(ctx, id) {
   const data = await loadData('tactics');
   if (!ctx.alive()) return;
   const { list, panel } = ctx;
-  if (!data) { ctx.layout('one'); put(panel, head('Tactics', 'Where to hit, and why'), soon('The tactics guide')); return; }
+  if (!data) { ctx.layout('one'); put(panel, head('Match play', 'Win the point with a plan'), soon('The match play guide')); return; }
   const p = data.find((x) => x.id === id) ?? data[0];
   ctx.layout('two');
-  put(list, itemList('Tactics', data, 'tactics', p.id, (x) => x.name, (x) => CATS[x.category] ?? pretty(x.category)));
+  put(list, itemList('Match play', data, 'tactics', p.id, (x) => x.name, (x) => CATS[x.category] ?? pretty(x.category)));
   scrollCurrent(list);
 
   const total = p.diagram?.shots?.length ?? 0;
@@ -140,26 +148,27 @@ export async function tactics(ctx, id) {
     h('button', { type: 'button', class: 'btn', 'data-step': 'prev', onclick: () => go(k - 1) }, '‹ Back'), count,
     h('button', { type: 'button', class: 'btn primary', 'data-step': 'next', onclick: () => go(k + 1) }, 'Next shot ›'),
     h('button', { type: 'button', class: 'btn', onclick: () => go(total) }, 'Show all')) : null;
-  put(panel, head(`Tactics · ${CATS[p.category] ?? pretty(p.category)}`, p.name, p.summary),
+  put(panel, head(`Match play · ${CATS[p.category] ?? pretty(p.category)}`, p.name, p.summary),
     h('div', { class: 'tactic' },
       h('figure', {}, holder, stepper, h('figcaption', { class: 'legend' },
         h('span', { class: 'k us' }, 'Your side'), h('span', { class: 'k them' }, 'Opponent'), h('span', {}, 'Solid: drive or serve · Long dash: lob · Dots: drop · Dash-dot: slice · Grey: movement'))),
       h('div', {},
         stepped || p.steps?.length ? [h('h2', {}, stepped ? 'Shot by shot' : 'Steps'), h('ol', { class: 'shotlines' }, lines)] : null,
-        h('h2', {}, 'Principles'), ul(p.principles),
-        p.when ? h('div', { class: 'callout' }, h('strong', {}, 'When'), h('span', {}, p.when)) : null)));
+        h('h2', {}, 'Keep in mind'), ul(p.principles),
+        p.when ? h('div', { class: 'callout' }, h('strong', {}, 'Use it when'), h('span', {}, p.when)) : null)));
   paint();
 }
 
 // ---------- Practice ----------
-const TYPES = [['all', 'All'], ['shadow', 'Shadow swings'], ['wall', 'Wall'], ['partner', 'Partner'], ['plan', 'Plans']];
+const TYPES = [['all', 'All'], ['shadow', 'No ball'], ['wall', 'Wall'], ['partner', 'Partner'], ['check', 'Video check'], ['plan', 'Plans']];
+const typeName = (k) => TYPES.find(([t]) => t === k)?.[1] ?? 'Other';
 let typeFilter = 'all';
 
 export async function practice(ctx, id) {
   const data = await loadData('practice');
   if (!ctx.alive()) return;
   const { list, panel } = ctx;
-  if (!data) { ctx.layout('one'); put(panel, head('Practice', 'Drills and plans'), soon('The practice library')); return; }
+  if (!data) { ctx.layout('one'); put(panel, head('Drills', 'On court'), soon('The drill library')); return; }
   const p = data.find((x) => x.id === id);
   if (!p) {
     ctx.layout('one');
@@ -168,14 +177,14 @@ export async function practice(ctx, id) {
     const paint = () => {
       put(bar, ...TYPES.map(([k, label]) => h('button', { type: 'button', class: 'chip', 'aria-pressed': String(k === typeFilter), onclick: () => { typeFilter = k; paint(); } }, label)));
       put(grid, ...data.filter((x) => typeFilter === 'all' || x.type === typeFilter).map((x) => h('a', { class: 'card link', href: `#/practice/${x.id}` },
-        h('span', { class: 'eyebrow' }, `${pretty(x.type)} · ${x.minutes} min · ${x.level}`), h('h3', {}, x.name), h('p', {}, x.summary))));
+        h('span', { class: 'eyebrow' }, `${typeName(x.type)} · ${x.minutes} min · ${x.level}`), h('h3', {}, x.name), h('p', {}, x.summary))));
     };
-    put(panel, head('Practice', 'Drills and plans', 'Short sessions with a clear pass mark, so you know when to move on.'), bar, grid);
+    put(panel, head('Drills', 'On court', 'Each session has a target to hit, so you can tell when you are ready for the next one.'), bar, grid);
     paint();
     return;
   }
   ctx.layout('two');
-  put(list, itemList('Practice', data, 'practice', p.id, (x) => x.name, (x) => (TYPES.find(([k]) => k === x.type)?.[1] ?? 'Other')));
+  put(list, itemList('Sessions', data, 'practice', p.id, (x) => x.name, (x) => typeName(x.type)));
   scrollCurrent(list);
   let plan = null;
   if (p.plan?.length) {
@@ -184,7 +193,7 @@ export async function practice(ctx, id) {
     const total = p.plan.reduce((n, b) => n + (b.items?.length ?? 0), 0);
     const prog = h('output', {});
     const count = () => { prog.textContent = `${Object.values(done).filter(Boolean).length} of ${total} done`; };
-    plan = [h('div', { class: 'plan-head' }, h('h2', {}, 'Timeline'), prog,
+    plan = [h('div', { class: 'plan-head' }, h('h2', {}, 'Schedule'), prog,
       h('button', { type: 'button', class: 'btn small', onclick: () => { for (const k of Object.keys(done)) delete done[k]; store.set(key, done); panel.querySelectorAll('.timeline-plan input').forEach((i) => { i.checked = false; }); count(); } }, 'Clear ticks')),
     h('ol', { class: 'timeline-plan' }, p.plan.map((block, i) => h('li', {}, h('h3', {}, block.title), (block.items ?? []).map((item, j) => {
       const box = h('input', { type: 'checkbox', onchange: (e) => { done[`${i}.${j}`] = e.target.checked; store.set(key, done); count(); } });
@@ -193,13 +202,14 @@ export async function practice(ctx, id) {
     }))))];
     count();
   }
-  put(panel, head(`Practice · ${pretty(p.type)} · ${p.minutes} min · ${p.level}`, p.name, p.summary), h('a', { href: '#/practice', class: 'backlink' }, '← All drills'),
+  put(panel, head(`On court · ${typeName(p.type)} · ${p.minutes} min · ${p.level}`, p.name, p.summary), h('a', { href: '#/practice', class: 'backlink' }, '← All sessions'),
     h('div', { class: 'reading' },
-      p.setup ? [h('h2', {}, 'Setup'), h('p', {}, p.setup)] : null,
+      p.setup ? [h('h2', {}, 'You need'), h('p', {}, p.setup)] : null,
+      p.links?.length ? h('p', { class: 'chiprow' }, p.links.map((x) => h('a', { class: 'btn primary', href: x.href }, x.label))) : null,
       p.steps?.length ? [h('h2', {}, 'Steps'), h('ol', { class: 'numbered' }, p.steps.map((x) => h('li', {}, h('span', {}, x))))] : null,
       plan,
-      p.standard ? h('div', { class: 'callout' }, h('strong', {}, 'Pass mark'), h('span', {}, p.standard)) : null,
-      p.strokes?.length ? [h('h2', {}, 'Strokes in this session'), h('div', { class: 'chiprow' }, p.strokes.map((x) => h('a', { class: 'chip', href: `#/strokes/${x}` }, strokeInfo(x)?.name ?? pretty(x))))] : null));
+      p.standard ? h('div', { class: 'callout' }, h('strong', {}, 'Target'), h('span', {}, p.standard)) : null,
+      p.strokes?.length ? [h('h2', {}, 'Strokes you will use'), h('div', { class: 'chiprow' }, p.strokes.map((x) => h('a', { class: 'chip', href: `#/strokes/${x}` }, strokeInfo(x)?.name ?? pretty(x))))] : null));
 }
 
 // ---------- Body ----------
@@ -207,17 +217,17 @@ export async function body(ctx, id) {
   const data = await loadData('body');
   if (!ctx.alive()) return;
   const { list, panel, stage } = ctx;
-  if (!data) { ctx.layout('one'); put(panel, head('Body', 'Keeping the machine working'), soon('The body section')); return; }
+  if (!data) { ctx.layout('one'); put(panel, head('Fitness', 'Stay ready to play'), soon('The fitness section')); return; }
   const p = data.find((x) => x.id === id) ?? data[0];
   ctx.layout('three');
-  put(list, itemList('Topics', data, 'body', p.id, (x) => x.name));
+  put(list, itemList('Topics', data, 'body', p.id, (x) => x.name, (x) => x.when));
   scrollCurrent(list);
-  put(panel, head('Body', p.name, p.summary), h('p', {}, p.why),
-    h('h2', {}, 'Muscles lit on the figure'), h('div', { class: 'chiprow' }, (p.muscles ?? []).map((m) => h('span', { class: 'cue-pill' }, `${pretty(m.group)}${m.side && m.side !== 'both' ? ` (${m.side})` : ''}`))),
-    h('h2', {}, 'Exercises'), h('div', { class: 'table-wrap' }, h('table', {},
-      h('thead', {}, h('tr', {}, h('th', {}, 'Exercise'), h('th', {}, 'Dose'), h('th', {}, 'How'))),
-      h('tbody', {}, (p.exercises ?? []).map((e) => h('tr', {}, h('th', { scope: 'row' }, e.name), h('td', { class: 'dose' }, e.dose), h('td', {}, e.how)))))),
-    h('div', { class: 'callout warn' }, h('strong', {}, 'Caution'), h('span', {}, p.caution ?? 'General information, not medical advice.')));
+  put(panel, head(`Fitness · ${p.when ?? ''}`, p.name, p.summary), h('p', {}, p.why),
+    h('h2', {}, 'Muscles this works'), h('div', { class: 'chiprow' }, (p.muscles ?? []).map((m) => h('span', { class: 'cue-pill' }, `${pretty(m.group)}${m.side && m.side !== 'both' ? ` (${m.side})` : ''}`))),
+    h('h2', {}, 'What to do'), h('div', { class: 'table-wrap' }, h('table', {},
+      h('thead', {}, h('tr', {}, h('th', {}, 'Move and amount'), h('th', {}, 'How'))),
+      h('tbody', {}, (p.exercises ?? []).map((e) => h('tr', {}, h('th', { scope: 'row' }, e.name, h('small', { class: 'muted demo-note' }, e.dose)), h('td', {}, e.how)))))),
+    h('div', { class: 'callout warn' }, h('strong', {}, 'Take care'), h('span', {}, p.caution ?? 'General information, not medical advice.')));
   const mod = await loadStroke('forehand_topspin');
   if (!ctx.alive()) return;
   stage.showAnatomy(p.muscles ?? []);
@@ -231,7 +241,7 @@ export async function glossary(ctx, id) {
   const data = await loadData('glossary');
   if (!ctx.alive()) return;
   const { list, panel } = ctx;
-  if (!data) { ctx.layout('one'); put(panel, head('Glossary', 'The words coaches use'), soon('The glossary')); return; }
+  if (!data) { ctx.layout('one'); put(panel, head('Terms', 'Coach talk, in plain words'), soon('The glossary')); return; }
   const p = data.find((x) => x.id === id) ?? data[0];
   ctx.layout('three');
   const cats = ['all', ...new Set(data.map((x) => x.category))];
@@ -247,8 +257,8 @@ export async function glossary(ctx, id) {
   put(list, h('div', { class: 'list-tools' }, box, chips), holder);
   paint();
   scrollCurrent(list);
-  put(panel, head(`Glossary · ${pretty(p.category)}`, p.term, p.short), h('p', {}, p.text),
-    p.feel ? h('div', { class: 'callout' }, h('strong', {}, 'How it feels'), h('span', {}, p.feel)) : null,
+  put(panel, head(`Terms · ${pretty(p.category)}`, p.term, p.short), h('p', {}, p.text),
+    p.feel ? h('div', { class: 'callout' }, h('strong', {}, 'What to feel'), h('span', {}, p.feel)) : null,
     p.demo ? [h('button', { type: 'button', class: 'btn primary', onclick: () => { showDemo(ctx, p.demo, { speed: 0.25, play: true }); revealStage(); } }, 'Show on the model'), h('p', { class: 'muted demo-note' }, demoText(p.demo))] : null);
   showDemo(ctx, p.demo);
 }

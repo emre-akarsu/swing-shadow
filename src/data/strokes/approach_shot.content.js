@@ -1,11 +1,11 @@
 export default {
   id: 'approach_shot',
   name: 'Forehand approach shot',
-  family: 'transition',
-  level: 'Intermediate',
+  family: 'net',
+  stage: 3,
+  stageWhy: 'Joins a groundstroke you trust to the run toward the net.',
+  hand: 'medium',
   summary: 'A flatter forehand drive off a short ball, hit while you keep moving in. It buys you a strong position at the net rather than needing to win the point outright.',
-  effort: 70,
-  gripPressure: 5,
   tempo: 'Move early, swing short, flow straight through to the split.',
   grip: {
     key: 'semiwestern',
@@ -42,7 +42,7 @@ export default {
     { fault: 'Going for a winner', sign: 'Frequent errors into the net or wide of the sideline.', fix: 'Aim deep down the line with room to spare and finish with the volley.' },
     { fault: 'Heavy loop', sign: 'The ball lands short and sits up for the pass.', fix: 'Flatten the path and drive further toward the target.' },
     { fault: 'Head bobbing up', sign: 'Mishits and uneven contact.', fix: 'Stay at the same height through the last two steps and watch the ball onto the strings.' },
-    { fault: 'No split step', sign: 'You are still running when the passing shot goes by.', fix: 'Stop your feet with a split as your opponent swings, even if you are not as close as you hoped.' },
+    { fault: 'No split step', sign: 'You are still running when the passing shot goes by.', fix: 'Stop your feet with a split as your opponent swings, wherever you have reached by then.' },
   ],
   useWhen: [
     'Your opponent leaves a ball short, around the service line.',

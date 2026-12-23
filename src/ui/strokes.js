@@ -1,10 +1,11 @@
 // Strokes (the default section): stroke list, stage, and the coaching panel.
-import { h, clear, put, clamp, pretty, soon, loadData, store } from './dom.js';
+import { h, clear, put, pretty, soon, loadData, store } from './dom.js';
 import { STROKES, FAMILIES, strokeInfo, loadStroke } from '../data/strokes/index.js';
 import { openComparison } from './compare.js';
+import { DEFAULT_VIEW } from './stage.js';
 
-const TABS = [['overview', 'Overview'], ['micro', 'Micro moves'], ['technique', 'Technique'], ['mistakes', 'Fixes'],
-  ['when', 'When'], ['muscles', 'Muscles'], ['drill', 'Drill'], ['check', 'Checks']];
+const TABS = [['overview', 'Overview'], ['micro', 'Micro moves'], ['technique', 'Step by step'], ['mistakes', 'Fixes'],
+  ['when', 'Use or skip'], ['muscles', 'Muscles'], ['drill', 'Try it'], ['check', 'Checks']];
 let tab = 'overview';
 
 export function strokeList(current) {
@@ -52,7 +53,7 @@ export async function showStroke(ctx, id, query) {
   const t = query.get('t'), phase = query.get('p'), view = query.get('view'), speed = Number(query.get('speed'));
   const deep = t != null || phase;
   stage.load(info.id, mod, info.name, {
-    t: t != null && Number.isFinite(Number(t)) ? Number(t) : null, phase, view, speed: speed || null,
+    t: t != null && Number.isFinite(Number(t)) ? Number(t) : null, phase, view: view ?? DEFAULT_VIEW, speed: speed || null,
     play: !deep && !matchMedia('(prefers-reduced-motion: reduce)').matches,
   });
   if (mod.motion) stage.tune.attach(info, mod.motion, query.get('tune'));
@@ -83,8 +84,8 @@ async function renderPanel(ctx, info, c) {
 
   put(panel, intro(ctx),
     h('header', { class: 'panel-head' },
-      h('p', { class: 'eyebrow' }, FAMILIES.find((f) => f.id === info.family).name, c?.level ? ` · ${c.level}` : ''),
-      h('h1', {}, info.name), share),
+      h('h1', {}, info.name),
+      c?.stage ? h('span', { class: 'learn-chip' }, `Learn it: step ${c.stage} of 5`) : null, share),
     h('p', { class: 'note' }, stage.state.hand === 'left' ? 'Notes are written for a right-hander. Mirror “right” and “left” as you read.' : 'Notes assume a right-handed player.'),
     c ? tabs : null, c ? body : soon(`The coaching text for the ${info.name.toLowerCase()}`));
   if (!c) { ctx.onTime(null); return; }
@@ -92,24 +93,29 @@ async function renderPanel(ctx, info, c) {
   let live = () => {};
   const jumpMicro = (m) => { stage.setView('wrist'); stage.setSpeed(0.25); stage.jump(m.phase); stage.play(); revealStage(); };
   const revealStage = () => { if (matchMedia('(max-width: 760px)').matches) window.scrollTo({ top: 0, behavior: 'smooth' }); };
-  const meter = (label, value, max, text) => h('div', { class: 'meter' }, h('span', {}, label), h('span', { class: 'track', 'aria-hidden': 'true' }, h('i', { style: `width:${clamp((value / max) * 100, 0, 100)}%` })), h('b', {}, text));
+  const stat = (label, value, key) => h('div', { 'data-stat': key }, h('dt', {}, label), h('dd', {}, value));
   const fact = (label, text) => (text ? [h('dt', {}, label), h('dd', {}, text)] : null);
 
   const builders = {
-    overview: () => [
-      h('p', { class: 'lead' }, c.summary),
-      meter('Effort', c.effort, 100, `${c.effort}%`),
-      meter('Grip pressure', c.gripPressure, 10, `${c.gripPressure} / 10`),
-      h('dl', { class: 'facts' }, fact('Tempo', c.tempo), fact('Grip', c.grip ? [h('strong', {}, c.grip.name), '. ', c.grip.text] : null),
-        fact('Contact point', c.contact), fact('Target', c.target), fact('Power', c.power), fact('Spin', c.spin)),
-      h('button', { type: 'button', class: 'callout link', onclick: () => { tab = 'micro'; fill(); } }, h('strong', {}, `${c.micro?.length ?? 0} micro movements`), h('span', {}, 'The wrist, forearm and hand details, in slow motion →')),
-    ],
+    overview: () => {
+      const speed = h('span', {}, '–');
+      // peak racket-head speed of the motion on the stage, once it has been compiled
+      live = () => { if (stage.state.key === info.id && stage.state.peakSpeed) speed.textContent = `${Math.round(stage.state.peakSpeed * 3.6)} km/h`; };
+      return [
+        h('p', { class: 'lead' }, c.summary),
+        h('dl', { class: 'stats' }, stat('Racket speed', speed, 'speed'), stat('Hand', c.hand, 'hand')),
+        c.stageWhy ? h('p', { class: 'note stage-why' }, h('strong', {}, `Why step ${c.stage}: `), c.stageWhy) : null,
+        h('dl', { class: 'facts' }, fact('Aim', c.target), fact('Meet it here', c.contact), fact('Hold', c.grip ? [h('strong', {}, c.grip.name), '. ', c.grip.text] : null),
+          fact('Ball shape', c.spin), fact('Engine', c.power), fact('Rhythm', c.tempo)),
+        h('button', { type: 'button', class: 'callout link', onclick: () => { tab = 'micro'; fill(); } }, h('strong', {}, `${c.micro?.length ?? 0} micro movements`), h('span', {}, 'The wrist, forearm and hand details, in slow motion →')),
+      ];
+    },
     micro: () => {
       const cards = (c.micro ?? []).map((m, i) => h('li', {}, h('button', { type: 'button', class: 'micro', 'data-phase': m.phase, onclick: () => jumpMicro(m) },
         h('span', { class: 'micro-top' }, h('span', { class: 'n' }, i + 1), h('span', { class: `tag j-${m.joint}` }, pretty(m.joint)), h('span', { class: 'when' }, pretty(m.phase))),
         h('strong', {}, m.title), h('span', { class: 'text' }, m.text), m.cue ? h('span', { class: 'cue' }, `“${m.cue}”`) : null)));
       live = (e) => cards.forEach((li) => li.firstChild.classList.toggle('now', li.firstChild.dataset.phase === e?.phase));
-      return [h('p', { class: 'muted' }, 'The small actions that make the stroke. Tap one to watch it from the wrist view at quarter speed.'), h('ol', { class: 'micro-list' }, cards)];
+      return [h('p', { class: 'muted' }, 'The small actions that make the stroke. Tap one to watch it on the hand cam at quarter speed.'), h('ol', { class: 'micro-list' }, cards)];
     },
     technique: () => {
       const steps = (c.steps ?? []).map((st) => h('li', { 'data-phase': st.phase }, h('button', { type: 'button', class: 'step', onclick: () => { stage.jump(st.phase); revealStage(); } },
@@ -118,13 +124,13 @@ async function renderPanel(ctx, info, c) {
       return [h('ol', { class: 'steps' }, steps)];
     },
     mistakes: () => [
-      faults.length ? h('section', { class: 'common-faults' }, h('h3', {}, 'Common faults'),
-        h('p', { class: 'muted' }, 'See each one beside the stroke done right.'),
+      faults.length ? h('section', { class: 'common-faults' }, h('h3', {}, 'Ghost compare'),
+        h('p', { class: 'muted' }, 'Put a common error next to the model swing.'),
         h('ul', {}, faults.map((f) => h('li', {}, h('button', { type: 'button', class: 'btn compare-btn', 'data-compare': f.id, onclick: () => { openComparison(ctx, f); revealStage(); } },
-          f.title, h('span', {}, 'Compare')))))) : null,
+          f.title, h('span', {}, 'Ghost compare')))))) : null,
       ...(c.mistakes ?? []).map((m) => h('article', { class: 'card' }, h('h3', {}, m.fault), h('p', {}, h('span', { class: 'label' }, 'You notice'), m.sign), h('p', {}, h('span', { class: 'label good' }, 'Change'), m.fix))),
     ],
-    when: () => [h('h3', {}, 'Use it when'), h('ul', { class: 'ticks' }, (c.useWhen ?? []).map((x) => h('li', {}, x))), h('h3', {}, 'Avoid it when'), h('ul', { class: 'ticks no' }, (c.avoid ?? []).map((x) => h('li', {}, x)))],
+    when: () => [h('h3', {}, 'Use it when'), h('ul', { class: 'ticks' }, (c.useWhen ?? []).map((x) => h('li', {}, x))), h('h3', {}, 'Skip it when'), h('ul', { class: 'ticks no' }, (c.avoid ?? []).map((x) => h('li', {}, x)))],
     muscles: () => {
       const rows = (c.muscles ?? []).map((m) => {
         const fill = h('i'), pct = h('b', {}, '0%');
@@ -143,9 +149,9 @@ async function renderPanel(ctx, info, c) {
       } }, 'Highlight on the figure');
       return [h('p', { class: 'muted' }, 'Estimated working level at this instant. Scrub to watch the load travel.'), tgl, h('ul', { class: 'loads' }, rows.map((r) => r.el))];
     },
-    drill: () => (c.drill ? [h('article', { class: 'card' }, h('h3', {}, c.drill.title), h('p', {}, c.drill.text)), h('p', {}, h('a', { href: '#/practice' }, 'More drills and plans →'))] : [soon('A drill')]),
+    drill: () => (c.drill ? [h('article', { class: 'card' }, h('h3', {}, c.drill.title), h('p', {}, c.drill.text)), h('p', {}, h('a', { href: '#/practice' }, 'More on court →'))] : [soon('A drill')]),
     check: () => [h('p', { class: 'muted' }, 'Freeze at contact from the side and tick these off against your own video.'),
-      h('button', { type: 'button', class: 'btn primary', onclick: () => { stage.pause(); stage.setView('contact'); stage.seek(stage.state.contact); revealStage(); } }, 'See contact from the side'),
+      h('button', { type: 'button', class: 'btn primary', onclick: () => { stage.pause(); stage.setView('contact'); stage.seek(stage.state.contact); revealStage(); } }, 'See contact side on'),
       h('ul', { class: 'ticks' }, (c.checkpoints ?? []).map((x) => h('li', {}, x)))],
   };
 
@@ -153,7 +159,7 @@ async function renderPanel(ctx, info, c) {
   function fill() {
     for (const b of tabs.children) { const on = b.dataset.tab === tab; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
     live = () => {};
-    put(body, ...[builders[tab]()].flat().filter(Boolean), ...(related.length ? [h('div', { class: 'related' }, h('h3', {}, 'Related terms'), h('div', { class: 'chiprow' }, related))] : []));
+    put(body, ...[builders[tab]()].flat().filter(Boolean), ...(related.length ? [h('div', { class: 'related' }, h('h3', {}, 'See also'), h('div', { class: 'chiprow' }, related))] : []));
     live(stage.state);
   }
   fill();

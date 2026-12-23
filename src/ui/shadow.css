@@ -283,3 +283,8 @@ html.sh-noscroll, html.sh-noscroll body { overflow: hidden; }
 .sh-live[data-state="wait"] { color: #ffd98a; }
 .sh-live[data-state="bad"] { color: #ffb08a; }
 .sh.sh-full .sh-count .sh-live { flex-basis: 100%; }
+/* a sideways phone: the status line must not push the tools together */
+@media (orientation: landscape) and (max-height: 520px) {
+  .sh-live { max-width: 30ch; font-size: .68rem; }
+  .sh-top .sh-left { min-width: 0; flex: 0 1 auto; }
+}

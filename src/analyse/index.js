@@ -147,7 +147,7 @@ export async function mountAnalyse(container, { theme } = {}) {
 
   const root = h('div', { class: 'an-root' },
     h('header', {}, h('p', { class: 'eyebrow' }, 'Video analysis'), h('h1', {}, 'Check your own strokes'),
-      h('p', { class: 'lead' }, 'Your video is processed in this browser and never leaves your device. Free, no account, works offline.')),
+      h('p', { class: 'lead' }, 'Your video is processed in this browser and is not uploaded. Free, no account, works offline.')),
     errorBox, setup, working, results);
   root.dataset.state = 'idle';
   container.append(root);
@@ -437,15 +437,22 @@ export async function mountAnalyse(container, { theme } = {}) {
 
   function fixCard(fix, strokes) {
     if (!strokes.length) return null;
-    if (!fix) return h('div', { class: 'card an-fix ok' }, h('p', { class: 'eyebrow' }, 'Fix first'), h('h2', {}, 'Nothing stands out'),
+    if (!fix) return h('div', { class: 'card an-fix ok' }, h('p', { class: 'eyebrow' }, 'Your next rep'), h('h2', {}, 'Nothing stands out'),
       h('p', {}, 'No measurement that can be trusted from this camera angle is clearly outside the Swing Atlas range. Film from side-on to check more of your technique.'));
+    const meta = METRICS[fix.metric];
+    const lo = Math.min(meta.axis[0], fix.value, fix.range.lo), hi = Math.max(meta.axis[1], fix.value, fix.range.hi);
+    const at = (v) => (100 * (v - lo)) / (hi - lo);
+    const bar = h('div', { class: 'an-bar an-fix-bar', role: 'img', 'aria-label': `Measured ${fmt(fix.value, fix.metric)}. Target range ${fix.range.lo} to ${fix.range.hi}${meta.unit}.` },
+      h('i', { class: 'band', style: `left:${at(fix.range.lo)}%;width:${at(fix.range.hi) - at(fix.range.lo)}%` }),
+      h('i', { class: 'you', style: `left:${at(fix.value)}%` }));
     return h('div', { class: 'card an-fix' },
-      h('p', { class: 'eyebrow' }, 'Fix first'),
+      h('p', { class: 'eyebrow' }, 'Your next rep'),
       h('h2', {}, `${fix.typeLabel}: ${fix.label.toLowerCase()} is ${fix.direction} range`),
-      h('p', { class: 'muted' }, `You: ${fmt(fix.value, fix.metric)} · range ${fix.range.lo} to ${fix.range.hi}${METRICS[fix.metric].unit}${fix.reliability === 'rough' ? ' · rough estimate from this angle, check it by eye' : ''}${fix.small ? ` · small sample (${fix.sample})` : ''}`),
+      bar,
+      h('p', { class: 'muted' }, `Measured: ${fmt(fix.value, fix.metric)} · target range ${fix.range.lo} to ${fix.range.hi}${meta.unit}${fix.reliability === 'rough' ? ' · rough estimate from this angle, check it by eye' : ''}${fix.small ? ` · small sample (${fix.sample})` : ''}`),
       ['front', 'elbow', 'otherElbow', 'contactRel', 'contactHeight'].includes(fix.metric) && h('p', { class: 'note' }, 'This reading depends on the exact contact frame. Step through the stroke first, and press “Contact is this frame” if the estimate is early or late.'),
-      h('p', {}, h('strong', {}, 'Why it matters. '), fix.why),
-      h('p', {}, h('strong', {}, 'What to do. '), fix.todo),
+      h('p', {}, h('strong', {}, 'Because. '), fix.why),
+      h('p', {}, h('strong', {}, 'Try this. '), fix.todo),
       h('div', { class: 'chiprow' },
         fix.links.stroke && h('a', { class: 'btn primary', href: fix.links.stroke }, 'See it in the 3D lab'),
         fix.links.glossary && h('a', { class: 'btn', href: fix.links.glossary }, 'Read about it')));

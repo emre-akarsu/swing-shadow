@@ -1,23 +1,30 @@
 // Global search over strokes, terms, problems, drills and tactics.
 import { h, clear, put, loadData } from './dom.js';
-import { STROKES, loadContent } from '../data/strokes/index.js';
+import { STROKES, FAMILIES, loadContent } from '../data/strokes/index.js';
 
 let index = null;
 async function build() {
   const [gl, dg, pr, tc, contents] = await Promise.all([loadData('glossary'), loadData('diagnose'), loadData('practice'), loadData('tactics'), Promise.all(STROKES.map((x) => loadContent(x.id)))]);
   const row = (kind, title, href, extra) => ({ kind, title, href, hay: `${title} ${extra}`.toLowerCase() });
   return [
-    ...STROKES.map((x, i) => row('Stroke', x.name, `#/strokes/${x.id}`, `${x.id} ${contents[i]?.summary ?? ''}`)),
+    ...STROKES.map((x, i) => row('Stroke', x.name, `#/strokes/${x.id}`, `${x.id} ${FAMILIES.find((f) => f.id === x.family).name} ${contents[i]?.summary ?? ''}`)),
     ...(gl ?? []).map((x) => row('Term', x.term, `#/glossary/${x.id}`, x.short)),
     ...(dg ?? []).map((x) => row('Problem', x.problem, `#/diagnose/${x.id}`, `${(x.keywords ?? []).join(' ')} ${x.intro}`)),
     ...(pr ?? []).map((x) => row('Drill', x.name, `#/practice/${x.id}`, x.summary)),
-    ...(tc ?? []).map((x) => row('Tactic', x.name, `#/tactics/${x.id}`, x.summary)),
-    row('Page', 'Analyse video', '#/analyse', 'analyse analyze analysis upload record swing camera clip'),
+    ...(tc ?? []).map((x) => row('Match', x.name, `#/tactics/${x.id}`, x.summary)),
+    row('Page', 'Shadow coach', '#/shadow', 'camera follow live mirror'),
+    row('Page', 'My swing', '#/analyse', 'analyse analyze analysis upload record video swing camera clip'),
+    row('Page', 'Fix a shot', '#/diagnose', 'diagnose problem symptom'),
+    row('Page', 'Feet', '#/footwork', 'footwork movement split step'),
+    row('Page', 'Match play', '#/tactics', 'tactics patterns'),
+    row('Page', 'On court', '#/practice', 'practice drills plans'),
+    row('Page', 'Fitness', '#/body', 'body warm up strength care'),
+    row('Page', 'Terms', '#/glossary', 'glossary words'),
   ];
 }
 
 export function createSearch(dialog) {
-  const input = h('input', { type: 'search', class: 'field', placeholder: 'Search strokes, terms, problems, drills, tactics', 'aria-label': 'Search everything', autocomplete: 'off' });
+  const input = h('input', { type: 'search', class: 'field', placeholder: 'Search strokes, terms, fixes, drills, match play', 'aria-label': 'Search everything', autocomplete: 'off' });
   const results = h('ul', { class: 'results' });
   let found = [], sel = 0;
   const paint = () => {

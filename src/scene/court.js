@@ -10,11 +10,11 @@ export const COURT = {
 
 export const THEMES = {
   light: {
-    background: 0xdde7ea, ground: 0x86a596, run: 0x5f8a7d, court: 0x1f6170, line: 0xf4f6f1,
+    background: 0xe7e6dc, ground: 0x47604f, run: 0xa9704f, court: 0xc4835a, line: 0xfbfaf6,
     sky: 0xffffff, bounce: 0x8a8578, hemi: 1.75, sun: 1.7, netCord: 'rgba(28,36,42,0.9)', tape: 0xf6f7f3, post: 0x33424a,
   },
   dark: {
-    background: 0x10181d, ground: 0x1d2f33, run: 0x21413f, court: 0x174757, line: 0xd3ded9,
+    background: 0x10181d, ground: 0x17251f, run: 0x5c382a, court: 0x7c4a34, line: 0xe2e0d8,
     sky: 0xbfd4e6, bounce: 0x2a3038, hemi: 1.9, sun: 1.7, netCord: 'rgba(196,212,214,0.8)', tape: 0xdfe6e2, post: 0x7d909a,
   },
 };

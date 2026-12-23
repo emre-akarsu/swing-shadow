@@ -2,7 +2,7 @@
 // the player (or the hand, for 'wrist') and the camera keeps its offset from it.
 import * as THREE from 'three';
 
-export const VIEW_NAMES = ['court', 'side', 'behind', 'front', 'top', 'contact', 'wrist'];
+export const VIEW_NAMES = ['threequarter', 'court', 'side', 'behind', 'front', 'top', 'contact', 'wrist'];
 export const FOV = 30;
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -99,7 +99,7 @@ export function openSide(info, side) {
  */
 export function compareLayout(name, info, side) {
   if (name === 'side' || name === 'contact') return { axis: 'z', right: V(0, 0, -openSide(info, side)), sep: 2.3 };
-  return { axis: 'x', right: V(name === 'front' ? -1 : 1, 0, 0), sep: 1.8 };
+  return { axis: 'x', right: V(name === 'front' || name === 'threequarter' ? -1 : 1, 0, 0), sep: 1.8 };
 }
 
 /**
@@ -132,6 +132,11 @@ export function viewPose(name, info, t, aspect, side, out = { position: V(), tar
     return out;
   }
   switch (name) {
+    case 'threequarter':
+      // from the net side of the player and round to the side the ball is met on
+      body();
+      orbit(open * (sep ? 0.3 : 0.72), 0.2, -1, sep ? sep + 2.1 : 2.7, windowH);
+      break;
     case 'side':
       body();
       orbit(open, 0.09, 0, wide, windowH);

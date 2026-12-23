@@ -7,7 +7,7 @@ import { createDemo, loadDemoStyles } from './demo.js';
 const SPEEDS = [0.25, 0.5, 0.75, 1];
 const FACINGS = [['auto', 'Auto'], [180, 'Facing away'], [-90, 'Side-on left'], [90, 'Side-on right'], [0, 'Facing me']];
 const FOOTWORK_IDS = ['ready_position', 'split_step', 'unit_turn', 'recovery_steps', 'approach_and_volley', 'chasing_a_lob'];
-const KINDS = [['stroke', 'Strokes'], ['footwork', 'Footwork'], ['drill', 'Drills']];
+const KINDS = [['stroke', 'Strokes'], ['footwork', 'Feet'], ['drill', 'Drills']];
 const ANKLE_HEIGHT = 0.045; // the ankle joint sits about this share of body height above the floor
 
 // live coaching (docs/LIVE.md)
@@ -177,7 +177,7 @@ export async function shadow(ctx, id) {
     h('div', { class: 'chiprow' }, partsBtn, handBtn, 'speechSynthesis' in window ? speechBtn : null),
     legend,
     h('p', { class: 'sh-privacy' }, 'The camera picture stays on your device. Nothing is recorded or uploaded.'),
-    h('p', { class: 'muted' }, 'You can also lay the shadow coach over a video you already filmed, in ', h('a', { href: '#/analyse' }, 'Analyse video'), '.'));
+    h('p', { class: 'muted' }, 'You can also lay the shadow coach over a video you already filmed, in ', h('a', { href: '#/analyse' }, 'My swing'), '.'));
 
   // routine picker
   const routineList = h('div', { class: 'sh-list' });
@@ -768,7 +768,7 @@ export async function shadow(ctx, id) {
     speechBtn.setAttribute('aria-pressed', String(prefs.speech));
     demoBtn.setAttribute('aria-pressed', String(prefs.demo));
     modeHelp.textContent = prefs.mode === 'onme'
-      ? 'The coach follows your feet and takes your height, so the shadow sits on you. Keep your whole body in the picture.'
+      ? 'The coach follows your feet and takes your height, so the shadow sits on you. Stay fully in view, head to feet.'
       : 'Drag on the picture to move the coach. Pinch, scroll or use the slider to resize.';
     sizeRow.hidden = prefs.mode === 'onme';
     for (const b of coachBtns) b.setAttribute('aria-pressed', String(b.dataset.coach === prefs.coach));
@@ -840,7 +840,7 @@ export async function shadow(ctx, id) {
         hasSample ? button('btn primary', 'Use the sample video', () => useSample(), { 'data-act': 'sample' }) : null,
         button(hasSample ? 'btn' : 'btn primary', 'Practice without camera', () => practiceWithout(), { 'data-act': 'practice' }),
         retry ? button('btn', 'Try the camera again', () => { message.hidden = true; startCamera(); }, { 'data-act': 'retry' }) : null),
-      h('p', { class: 'sh-small' }, 'You can also lay the shadow coach over a video you already filmed, in ', h('a', { href: '#/analyse' }, 'Analyse video'), '.'));
+      h('p', { class: 'sh-small' }, 'You can also lay the shadow coach over a video you already filmed, in ', h('a', { href: '#/analyse' }, 'My swing'), '.'));
     message.hidden = false;
   }
   let hasSample = false;

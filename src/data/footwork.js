@@ -3,33 +3,10 @@ const m = (group, side, role) => ({ group, side, role });
 
 export default [
   {
-    id: 'ready_position',
-    name: 'Ready position',
-    summary: 'Your neutral stance between shots. It lets you start either way without first undoing something.',
-    steps: [
-      { title: 'Set your feet', text: 'Stand with your feet a little wider than your shoulders, toes toward the net or turned slightly out.' },
-      { title: 'Soften the legs', text: 'Unlock your knees and tip forward from the hips so your weight sits on the balls of your feet.' },
-      { title: 'Hold the racket in front', text: 'Keep the head up around chest height, elbows away from your ribs, left hand at the throat.' },
-      { title: 'Rest the grip', text: 'Hold the handle lightly. Let the left hand carry some of the weight so your hitting arm stays loose.' },
-      { title: 'Watch the other racket', text: 'Keep your head level and your eyes on the opponent\'s contact point, ready to read the ball early.' },
-    ],
-    cues: ['Heels light', 'Racket out front', 'Loose hands, quiet head'],
-    mistakes: [
-      { fault: 'Standing tall with straight legs', fix: 'Bend your knees until you can bounce without first dropping.' },
-      { fault: 'Weight on your heels', fix: 'Lean your chest over your toes. You should be able to slide a coin under each heel.' },
-      { fault: 'Racket hanging by your side', fix: 'Return both hands to the front of your body after every shot.' },
-      { fault: 'Squeezing the handle', fix: 'Relax the fingers between shots and let the left hand support the throat.' },
-    ],
-    muscles: [
-      m('quads', 'both', 'stabilise'), m('glutes', 'both', 'stabilise'), m('calves', 'both', 'assist'),
-      m('deep_core', 'both', 'stabilise'), m('upper_back', 'both', 'stabilise'), m('forearm_extensors', 'right', 'stabilise'),
-    ],
-    motion: 'fw_ready_position',
-  },
-  {
     id: 'split_step',
-    name: 'Split step',
-    summary: 'A small hop timed to your opponent\'s hit, so you land loaded and can push off in any direction.',
+    name: 'Hop as they hit',
+    group: 'Every rally',
+    summary: 'Every ball you receive starts here. A low hop, timed to their swing, puts you on spring-loaded legs just as you learn where the ball is going.',
     steps: [
       { title: 'Start moving early', text: 'As your opponent begins their forward swing, take a small step in or settle your weight and prepare to hop.' },
       { title: 'Lift just off the ground', text: 'Make a low hop. Your feet only need to clear the court by a few centimetres.' },
@@ -53,8 +30,9 @@ export default [
   },
   {
     id: 'unit_turn',
-    name: 'Unit turn',
-    summary: 'The first move to the ball: feet, hips, shoulders and racket turn together before you travel far.',
+    name: 'Turn and set',
+    group: 'Every rally',
+    summary: 'You have read the side. Turn feet, hips, shoulders and racket together, travel, then plant the leg you will hit from.',
     steps: [
       { title: 'Pivot the near foot', text: 'Turn the foot on the side of the ball so its toes point the way you want to go.' },
       { title: 'Turn the trunk as one piece', text: 'Rotate hips and shoulders together. Keep both hands on the racket so the arms cannot lag behind.' },
@@ -78,8 +56,9 @@ export default [
   },
   {
     id: 'recovery_steps',
-    name: 'Recovery steps',
-    summary: 'How you get back after a wide ball: stop, push off the outside leg, then shuffle to the best waiting spot.',
+    name: 'Get back',
+    group: 'Every rally',
+    summary: 'The shot is gone and the next one is coming. Stop your momentum, push off and settle where you can cover both of their choices.',
     steps: [
       { title: 'Brake on the outside leg', text: 'Land the outside foot wide with a bent knee so your momentum stops under control.' },
       { title: 'Push back', text: 'Drive hard off that foot as your swing finishes. The finish and the first step back overlap.' },
@@ -102,9 +81,35 @@ export default [
     motion: 'fw_recovery_steps',
   },
   {
+    id: 'ready_position',
+    name: 'Wait and watch',
+    group: 'Every rally',
+    summary: 'The quiet part of the cycle. A balanced, neutral stance from which either side is one move away.',
+    steps: [
+      { title: 'Set your feet', text: 'Take a base just outside shoulder width, with your toes pointing at the net or a touch outward.' },
+      { title: 'Soften the legs', text: 'Bend at the knees and hinge a little at the hips until your heels feel light.' },
+      { title: 'Hold the racket in front', text: 'Keep the head up around chest height, elbows away from your ribs, left hand at the throat.' },
+      { title: 'Rest the grip', text: 'Hold the handle lightly. Let the left hand carry some of the weight so your hitting arm stays loose.' },
+      { title: 'Watch the other racket', text: 'Keep your head level and your eyes on the opponent\'s contact point, ready to read the ball early.' },
+    ],
+    cues: ['Heels light', 'Racket out front', 'Loose hands, quiet head'],
+    mistakes: [
+      { fault: 'Standing tall with straight legs', fix: 'Bend your knees until you can bounce without first dropping.' },
+      { fault: 'Weight on your heels', fix: 'Lean your chest over your toes. You should be able to slide a coin under each heel.' },
+      { fault: 'Racket hanging by your side', fix: 'Return both hands to the front of your body after every shot.' },
+      { fault: 'Squeezing the handle', fix: 'Relax the fingers between shots and let the left hand support the throat.' },
+    ],
+    muscles: [
+      m('quads', 'both', 'stabilise'), m('glutes', 'both', 'stabilise'), m('calves', 'both', 'assist'),
+      m('deep_core', 'both', 'stabilise'), m('upper_back', 'both', 'stabilise'), m('forearm_extensors', 'right', 'stabilise'),
+    ],
+    motion: 'fw_ready_position',
+  },
+  {
     id: 'approach_and_volley',
-    name: 'Approach and volley',
-    summary: 'Turning a short ball into a net position: move through the approach, close, split, then step into the volley.',
+    name: 'Follow a short ball in',
+    group: 'When the ball takes you somewhere',
+    summary: 'A ball lands short and you take the chance. Hit on the way through, close in, stop as they swing, then volley.',
     steps: [
       { title: 'Get to the short ball early', text: 'Move forward with quick steps as soon as you see it, then make your last steps small.' },
       { title: 'Hit while moving through', text: 'Stay sideways and keep your body travelling forward. A crossover or a step behind keeps you turned.' },
@@ -116,7 +121,7 @@ export default [
     cues: ['Through, not to', 'Split before you volley', 'Follow your ball'],
     mistakes: [
       { fault: 'Stopping to admire the approach', fix: 'Count your steps after contact and take at least two before the split.' },
-      { fault: 'Sprinting through the split', fix: 'Stop on time even if you are deeper than you wanted.' },
+      { fault: 'Sprinting through the split', fix: 'Split the moment they swing, wherever you have reached by then.' },
       { fault: 'Standing straight at the net', fix: 'Stay low with the racket up and in front.' },
       { fault: 'Going straight up the middle after a down-the-line approach', fix: 'Shift toward the side you hit to, so the line pass is covered.' },
     ],
@@ -129,8 +134,9 @@ export default [
   },
   {
     id: 'chasing_a_lob',
-    name: 'Chasing a lob',
-    summary: 'Getting back under or behind a ball over your head without ever backpedalling.',
+    name: 'Go back for a lob',
+    group: 'When the ball takes you somewhere',
+    summary: 'They put it over your head. Turn side-on first, then decide whether to smash it or run it down.',
     steps: [
       { title: 'Turn sideways at once', text: 'Drop your hitting-side foot back and open your hips. Never run backwards facing the net.' },
       { title: 'Choose: hit it or chase it', text: 'If you can get behind it in the air, move with crossovers for a smash. If not, turn and run to the bounce.' },

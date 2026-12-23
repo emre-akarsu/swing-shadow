@@ -2,10 +2,10 @@ export default {
   id: 'backhand_volley',
   name: 'Backhand volley',
   family: 'net',
-  level: 'Foundation',
+  stage: 2,
+  stageWhy: 'Learn it alongside the forehand volley: same hold, same short block.',
+  hand: 'firm',
   summary: 'A compact punch on your backhand side, taken before the bounce. Your left hand sets the racket, then the two arms move apart as you strike.',
-  effort: 35,
-  gripPressure: 7,
   tempo: 'Turn with two hands, hit with one. Short and crisp.',
   grip: {
     key: 'continental',

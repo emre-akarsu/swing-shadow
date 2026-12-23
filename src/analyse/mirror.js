@@ -139,9 +139,9 @@ export function createSideBySide({ h, fmt, onSeek, overlayHost }) {
       const [why, todo] = ADVICE[m.id][m.deviation > 0 ? 'high' : 'low'];
       return h('li', { class: 'an-finding', 'data-metric': m.id },
         h('h4', {}, `${m.label}: ${m.deviation > 0 ? 'above' : 'below'} range`),
-        h('p', { class: 'muted' }, `You ${fmt(m.value, m.id)} · model range ${m.range.lo} to ${m.range.hi}${METRICS[m.id].unit}${m.reliability === 'rough' ? ' · rough from this camera angle, confirm by eye in the side-by-side' : ''}`),
-        why && h('p', {}, h('strong', {}, 'Why it matters. '), why),
-        todo && h('p', {}, h('strong', {}, 'What to do. '), todo));
+        h('p', { class: 'muted' }, `Measured ${fmt(m.value, m.id)} · model range ${m.range.lo} to ${m.range.hi}${METRICS[m.id].unit}${m.reliability === 'rough' ? ' · rough from this camera angle, confirm by eye in the side-by-side' : ''}`),
+        why && h('p', {}, h('strong', {}, 'Because. '), why),
+        todo && h('p', {}, h('strong', {}, 'Try this. '), todo));
     };
     const c = content;
     const list = (items, make) => (items?.length ? h('ul', { class: 'an-coach-list' }, items.map(make)) : null);

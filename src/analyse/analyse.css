@@ -52,6 +52,7 @@
 .an-bar .band { background: var(--moss); opacity: .42; border-radius: 3px; }
 .an-bar .you { width: 14px; top: -2px; bottom: -2px; margin-left: -7px; border-radius: 50%; background: var(--clay); border: 2px solid var(--card); }
 .an-metric.ok .you { background: var(--moss); }
+.an-fix-bar { margin: 10px 7px 12px; }
 .an-metric.unreliable .an-bar, .an-metric.unreliable .an-metric-head b { opacity: .4; }
 .an-error { margin-top: 0; }
 @media (max-width: 900px) {

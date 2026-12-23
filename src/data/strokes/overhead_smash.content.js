@@ -2,10 +2,10 @@ export default {
   id: 'overhead_smash',
   name: 'Overhead smash',
   family: 'net',
-  level: 'Intermediate',
+  stage: 3,
+  stageWhy: 'Borrows the serve throwing action, so learn the serve first.',
+  hand: 'loose',
   summary: 'Your answer to a lob: a serve-like hit on a ball dropping from high up. Get under it with your feet first, then throw the racket up through it.',
-  effort: 85,
-  gripPressure: 5,
   tempo: 'Fast feet, calm trophy, loose and fast arm.',
   grip: {
     key: 'continental',

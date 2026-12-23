@@ -8,16 +8,18 @@ import { createSearch } from './ui/search.js';
 import { STROKES } from './data/strokes/index.js';
 
 const SECTIONS = [
-  ['strokes', 'Strokes', 'M4 20 17 7M14 4a4.5 4.5 0 1 1 6 6 4.5 4.5 0 0 1-6-6Z'],
-  ['diagnose', 'Diagnose', 'M10 4a6 6 0 1 1 0 12 6 6 0 0 1 0-12Zm4.5 10.5L20 20'],
-  ['footwork', 'Footwork', 'M8 4c3 0 3 8 1 9H6C5 10 5 4 8 4Zm8 6c3 0 3 6 2 9h-3c-2-1-2-9 1-9ZM6 16h3M15 22h3'],
-  ['tactics', 'Tactics', 'M5 3h14v18H5zM5 12h14M9 17l6-9m0 0h-4m4 0v4'],
-  ['practice', 'Practice', 'M4 12l4 4 4-6M14 8h6M14 13h6M14 18h6M4 19h6'],
-  ['body', 'Body', 'M12 3a2 2 0 1 1 0 4 2 2 0 0 1 0-4ZM5 9h14M12 9v6m0 0-4 6m4-6 4 6'],
-  ['glossary', 'Glossary', 'M5 4h13v16H7a2 2 0 0 1-2-2V4Zm0 14a2 2 0 0 1 2-2h11M9 8h5'],
-  ['analyse', 'Analyse video', 'M3 6h12v12H3zM15 10l6-3v10l-6-3', 'Analyse'],
   ['shadow', 'Shadow coach', 'M12 3a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5ZM7 21l2-7-1-4h8l-1 4 2 7M4 7V4h3m13 3V4h-3M4 17v3h2m14-3v3h-2', 'Shadow'],
+  ['analyse', 'My swing', 'M3 6h12v12H3zM15 10l6-3v10l-6-3'],
+  ['strokes', 'Strokes', 'M4 20 17 7M14 4a4.5 4.5 0 1 1 6 6 4.5 4.5 0 0 1-6-6Z'],
+  ['diagnose', 'Fix a shot', 'M10 4a6 6 0 1 1 0 12 6 6 0 0 1 0-12Zm4.5 10.5L20 20', 'Fix'],
+  ['footwork', 'Feet', 'M8 4c3 0 3 8 1 9H6C5 10 5 4 8 4Zm8 6c3 0 3 6 2 9h-3c-2-1-2-9 1-9ZM6 16h3M15 22h3'],
+  ['tactics', 'Match play', 'M5 3h14v18H5zM5 12h14M9 17l6-9m0 0h-4m4 0v4', 'Match'],
+  ['practice', 'On court', 'M4 12l4 4 4-6M14 8h6M14 13h6M14 18h6M4 19h6', 'Court'],
+  ['body', 'Fitness', 'M12 3a2 2 0 1 1 0 4 2 2 0 0 1 0-4ZM5 9h14M12 9v6m0 0-4 6m4-6 4 6'],
+  ['glossary', 'Terms', 'M5 4h13v16H7a2 2 0 0 1-2-2V4Zm0 14a2 2 0 0 1 2-2h11M9 8h5'],
 ];
+// addresses that match the labels; the older ones above keep working
+const ALIASES = { 'my-swing': 'analyse', fix: 'diagnose', feet: 'footwork', 'match-play': 'tactics', 'on-court': 'practice', fitness: 'body', terms: 'glossary' };
 
 const $ = (sel) => document.querySelector(sel);
 const main = $('.layout'), list = $('#list'), panel = $('#panel'), nav = $('.nav');
@@ -61,7 +63,8 @@ function layout(mode) {
 }
 
 function route() {
-  const { section, id, query } = parseHash(location.hash);
+  const { section: asked, id, query } = parseHash(location.hash);
+  const section = ALIASES[asked] ?? asked;
   const known = SECTIONS.some(([s]) => s === section) || section === 'about';
   const name = known ? section : 'strokes';
   const mine = ++serial;
@@ -79,7 +82,7 @@ function route() {
   const path = `${name}/${id ?? ''}`;
   if (path !== lastPath) { clear(panel); clear(list); panel.scrollTop = 0; if (lastPath !== null) window.scrollTo(0, 0); }
   lastPath = path;
-  document.title = `${name === 'analyse' ? 'Analyse video' : name === 'shadow' ? 'Shadow coach' : name[0].toUpperCase() + name.slice(1)} · Swing Atlas`;
+  document.title = `${SECTIONS.find(([s]) => s === name)?.[1] ?? 'About'} · Swing Atlas`;
   if (name === 'strokes') {
     lastStroke = STROKES.some((x) => x.id === id) ? id : lastStroke;
     layout('three');

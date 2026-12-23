@@ -1,11 +1,11 @@
 export default {
   id: 'backhand_two_handed',
   name: 'Two-handed backhand',
-  family: 'groundstrokes',
-  level: 'Foundation',
+  family: 'rally',
+  stage: 1,
+  stageWhy: 'Gives you a second side early, so rallies can start.',
+  hand: 'medium',
   summary: 'A stable, repeatable backhand that handles pace and high balls well. Think of it as a left-handed forehand with your right hand along for the ride.',
-  effort: 75,
-  gripPressure: 5,
   tempo: 'Turn early, let both wrists soften, then drive through with the left hand.',
   grip: {
     key: 'continental',

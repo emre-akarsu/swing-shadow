@@ -1,11 +1,11 @@
 export default {
   id: 'backhand_one_handed',
   name: 'One-handed backhand',
-  family: 'groundstrokes',
-  level: 'Intermediate',
+  family: 'rally',
+  stage: 4,
+  stageWhy: 'Needs a settled unit turn, timing out in front and shoulder strength.',
+  hand: 'medium',
   summary: 'A long, side-on swing from the shoulder that gives reach and heavy spin. It should feel like drawing a sword up and out while the other arm goes the opposite way.',
-  effort: 75,
-  gripPressure: 6,
   tempo: 'Big early turn, unhurried drop, then a long straight-armed swing.',
   grip: {
     key: 'eastern_backhand',

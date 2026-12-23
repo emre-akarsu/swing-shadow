@@ -124,7 +124,7 @@ export const ADVICE = {
   },
   head: {
     low: ['', ''],
-    high: ['A head that moves at contact pulls the shoulders and racket face off line.', 'Keep your eyes on the contact point until the ball has gone, then look up.'],
+    high: ['A head that moves at contact pulls the shoulders and racket face off line.', 'Hold your gaze on the contact point until the ball has left the strings, then lift your eyes.'],
     glossary: 'contact_point',
   },
 };
