@@ -20,6 +20,10 @@ body[data-section="shadow"] .layout[data-mode] #panel { height: 100%; padding: 0
 .sh-pill { border: 1px solid #fff5; border-radius: 99px; background: #000a; color: #fff; padding: 6px 13px; font-size: .84rem; white-space: nowrap; }
 .sh-pill:hover { border-color: #fff; }
 .sh-pick { display: none; }
+.sh-left { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.sh-watch { border-color: #7fe0ff; pointer-events: auto; }
+.sh-top .sh-pill { min-height: 40px; align-items: center; }
+.sh-tools span:empty { display: none; }
 
 .sh-banner { position: absolute; left: 50%; top: 36%; transform: translate(-50%, -50%); width: min(420px, calc(100% - 32px)); display: grid; gap: 4px; justify-items: center; text-align: center; background: #000b; border-radius: 16px; padding: 12px 16px; pointer-events: none; }
 .sh-banner strong { font-size: 1.12rem; }
@@ -72,7 +76,7 @@ body[data-section="shadow"] .layout[data-mode] #panel { height: 100%; padding: 0
   .sh-bar .btn { min-height: 34px; padding-inline: 9px; font-size: .86rem; }
   .sh-play { min-width: 66px; }
   .sh-settings { left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 55%; }
-  .sh-count { max-width: 62%; }
+  .sh-left { max-width: 62%; }
   .sh-cue { font-size: 1rem; }
 }
 
@@ -101,7 +105,7 @@ html.sh-noscroll, html.sh-noscroll body { overflow: hidden; }
 /* wide picture: the caption keeps to the left so the coach at the side stays clear */
 @media (orientation: landscape) {
   .sh.sh-full .sh-lower { align-items: flex-start; right: 36%; }
-  .sh.sh-full .sh-count { max-width: 40%; }
+  .sh.sh-full .sh-left { max-width: 40%; }
 }
 
 .sh-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0; font-size: .82rem; }
@@ -117,12 +121,13 @@ html.sh-noscroll, html.sh-noscroll body { overflow: hidden; }
   .sh.sh-full { --free-l: 0%; --free-r: 27%; }
   .sh.sh-full[data-side="left"] { --free-l: 27%; --free-r: 0%; }
   .sh.sh-full .sh-top { top: calc(6px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left) + var(--free-l)); right: calc(8px + env(safe-area-inset-right) + var(--free-r)); align-items: center; }
-  .sh.sh-full .sh-count { max-width: 46%; padding: 4px 10px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+  .sh.sh-full .sh-left { max-width: 46%; flex-direction: row; align-items: center; }
+  .sh.sh-full .sh-count { padding: 4px 10px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
   .sh.sh-full .sh-title, .sh.sh-full .sh-speednote { display: none; }
   .sh.sh-full .sh-rep { font-size: 1.05rem; line-height: 1.2; }
   .sh.sh-full .sh-set { font-size: .72rem; }
-  .sh.sh-full .sh-tools { flex-direction: row; flex-wrap: nowrap; gap: 4px; }
-  .sh.sh-full .sh-pill { padding: 4px 9px; font-size: .74rem; }
+  .sh.sh-full .sh-tools { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; flex: 1; gap: 4px; }
+  .sh.sh-full .sh-pill { padding: 4px 9px; font-size: .74rem; min-height: 40px; }
   .sh.sh-full .sh-lower { left: calc(8px + env(safe-area-inset-left) + var(--free-l)); right: calc(8px + env(safe-area-inset-right) + var(--free-r)); bottom: calc(46px + env(safe-area-inset-bottom)); align-items: flex-start; }
   .sh.sh-full .sh-caption { padding: 5px 10px; max-width: 100%; }
   .sh.sh-full .sh-caption .sh-text { display: none; }
@@ -144,8 +149,19 @@ html.sh-noscroll, html.sh-noscroll body { overflow: hidden; }
 .sh.sh-full .sh-count { padding: 4px 10px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; background: #0007; }
 .sh.sh-full .sh-title, .sh.sh-full .sh-speednote, .sh.sh-full .sh-set { display: none; }
 .sh.sh-full .sh-rep { font-size: 1.05rem; line-height: 1.2; }
-.sh.sh-full .sh-tools, .sh.sh-full .sh-bar { transition: opacity .35s; }
-.sh.sh-full.sh-idle .sh-tools, .sh.sh-full.sh-idle .sh-bar { opacity: 0; pointer-events: none; }
+.sh.sh-full .sh-tools, .sh.sh-full .sh-watch, .sh.sh-full .sh-bar { transition: opacity .35s; }
+.sh.sh-full.sh-idle .sh-tools, .sh.sh-full.sh-idle .sh-watch, .sh.sh-full.sh-idle .sh-bar { opacity: 0; pointer-events: none; }
 .sh.sh-full.sh-idle .sh-count { opacity: .75; }
 .sh.sh-full .sh-banner { top: calc(52px + env(safe-area-inset-top)); transform: translate(-50%, 0); width: auto; padding: 5px 14px; grid-auto-flow: column; gap: 8px; align-items: baseline; }
 .sh.sh-full .sh-banner strong { font-size: .95rem; }
+
+/* a short, wide window (not full screen): buttons run along the top so the coaching note does not cover them */
+@media (orientation: landscape) and (max-height: 520px) {
+  .sh:not(.sh-full) .sh-left { flex-direction: row; align-items: flex-start; max-width: 60%; }
+  .sh:not(.sh-full) .sh-title, .sh:not(.sh-full) .sh-speednote, .sh:not(.sh-full) .sh-set { display: none; }
+  .sh:not(.sh-full) .sh-count { flex: none; }
+  .sh:not(.sh-full) .sh-rep { font-size: 1.15rem; white-space: nowrap; }
+  .sh:not(.sh-full) .sh-tools { flex-direction: row; }
+  .sh:not(.sh-full) .sh-caption .sh-text { display: none; }
+  .sh:not(.sh-full) .sh-caption[aria-expanded="true"] .sh-text { display: block; }
+}

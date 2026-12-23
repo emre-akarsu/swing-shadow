@@ -2,6 +2,7 @@
 //
 // Additions: setTheme('light'|'dark'), showAnatomy(muscles|null), getPhases(), contactTime, view,
 // speed, snapshot(), dispose(), getInfo(), setCompare(faultMotion|null), comparing, setInsets(top, bottom).
+// Ideal swing demo (docs/DEMO.md): setCallouts(list|null), setFocusView(view|null, {animate}), focusView.
 // Augmented reality: setAR(cfg|null), setARAnchor(anchor), getARInfo(), ar (see those methods).
 // Extra events: 'error' {message}, 'quality' {lite}.
 import * as THREE from 'three';
@@ -13,6 +14,7 @@ import { buildRacket, ghostOf } from './racket.js';
 import { buildBall, buildBallPaths } from './ball.js';
 import { buildTrail } from './trail.js';
 import { buildHints } from './hints.js';
+import { buildCallouts } from './callouts.js';
 import { prepareMuscles, loadsAt } from './muscles.js';
 import { analyseStroke, viewPose, compareLayout, fitDistance, FOV, VIEW_NAMES } from './cameras.js';
 import { buildFaultActor, buildLabel, disposeSkeletons, COMPARE_COLORS } from './compare.js';
@@ -21,6 +23,7 @@ import { AR_FOV, arConfig, defaultAnchor, measureStature, placeARCamera, buildSh
 const STEP = 1 / 60;
 const END_HOLD = 0.6;
 const TWEEN = 0.55;
+const FOCUS_TWEEN = 0.7;
 const ANATOMY_SPOT = new THREE.Vector3(0, 0, 4.2);
 const SLOW_FRAME = 1 / 24;
 
@@ -58,6 +61,9 @@ export class StrokeViewer extends EventTarget {
     this._cmpInfo = null;
     this._cmpLayout = null;
     this._insets = { top: 0, bottom: 0 };
+    this._calloutList = null;
+    this._callouts = null;
+    this._focus = null; // view of a key point, over the named view
     this._ar = null; // config while in augmented reality mode
     this._arAnchor = defaultAnchor();
     this._arCamera = null;
@@ -134,8 +140,10 @@ export class StrokeViewer extends EventTarget {
     this._paths = buildBallPaths();
     this._trail = buildTrail();
     this._hints = buildHints();
+    this._callouts = buildCallouts(this.container);
     this._props = new THREE.Group();
-    this._props.add(this._racket, this._ghost, this._ball, this._paths.group, this._trail.group, this._hints.group);
+    this._props.add(this._racket, this._ghost, this._ball, this._paths.group, this._trail.group, this._hints.group,
+      this._callouts.group);
     this._props.visible = false;
     this._home.add(this._props);
 
@@ -462,6 +470,8 @@ export class StrokeViewer extends EventTarget {
       this._placeHome();
       this._props.visible = true;
       this._blob.visible = true;
+      if (!keepTime) this._calloutList = this._focus = null; // they belong to the stroke before
+      this._callouts.set(this._calloutList, compiled, this._body.rig);
     } catch (e) {
       this._fail(`Stroke ${id} could not be shown: ${e.message}`);
       return false;
@@ -590,6 +600,7 @@ export class StrokeViewer extends EventTarget {
   // ------------------------------------------------------------- settings
   setView(name) {
     if (!VIEW_NAMES.includes(name)) return;
+    this._focus = null;
     this._view = name;
     if (this._ar) this._arStale = true; // applied on leaving AR
     if (this._anatomy || this._ar) return;
@@ -601,6 +612,29 @@ export class StrokeViewer extends EventTarget {
     }
     // the figures jump to their new places, so the camera cuts with them
     this._placeCamera(!this._cmp || axis === this._cmpLayout?.axis);
+    this._invalidate();
+  }
+
+  /** Callouts of a key point (docs/DEMO.md) drawn over the figure and kept up with it; null clears. */
+  setCallouts(list) {
+    this._calloutList = list?.length ? [...list] : null;
+    if (!this._renderer) return;
+    this._callouts.set(this._calloutList, this._compiled, this._body?.rig);
+    this._invalidate();
+  }
+
+  /** The focus view in force, or null. */
+  get focusView() { return this._focus; }
+
+  /**
+   * Glide to a key point's view { azimuth, elevation, distance, focus } (player frame, docs/DEMO.md);
+   * the user can then orbit and zoom. null goes back to the named view. Ignored in AR.
+   */
+  setFocusView(view, { animate = true } = {}) {
+    if (this._ar || (!view && !this._focus)) return;
+    this._focus = view ? { ...view } : null;
+    if (!this._renderer) return;
+    this._placeCamera(animate, true);
     this._invalidate();
   }
 
@@ -709,6 +743,7 @@ export class StrokeViewer extends EventTarget {
     this._cmpSeq++;
     this._cmpDef = null;
     this._dropCompare();
+    this._callouts.dispose();
     if (this._ar) this.container.style.background = this._containerBackground;
     this._ar = null;
     this._coach?.dispose();
@@ -744,6 +779,10 @@ export class StrokeViewer extends EventTarget {
   setAR(cfg) {
     const next = cfg ? arConfig(cfg) : null, was = this._ar;
     if (!next && !was) return;
+    if (next && this._focus) {
+      this._focus = this._tween = null;
+      this._arStale = true;
+    }
     if (next && !was) this._arAnchor = defaultAnchor();
     if (!this._renderer) {
       this._ar = next;
@@ -878,12 +917,38 @@ export class StrokeViewer extends EventTarget {
       this._pose.position.set(0, 0.08, 1).normalize().multiplyScalar(fitDistance(1.3, 2.15, aspect)).add(target);
       return this._pose;
     }
-    const pose = viewPose(this._view, this._info, this._time, aspect, this._side, this._pose, this._cmp ? this._cmpLayout?.sep : 0);
+    const pose = this._focus ? this._focusPose()
+      : viewPose(this._view, this._info, this._time, aspect, this._side, this._pose, this._cmp ? this._cmpLayout?.sep : 0);
     if (this._usable < 1) pose.position.sub(pose.target).divideScalar(this._usable).add(pose.target);
     return pose;
   }
 
-  _placeCamera(animate) {
+  /** Camera pose of the focus view at the time on show. The player frame is turned (and mirrored) into the court. */
+  _focusPose() {
+    const { azimuth = 0, elevation = 10, distance = 3, focus = 'body' } = this._focus;
+    const { position, target } = this._pose;
+    const side = this._side, home = this._home.position;
+    if (Array.isArray(focus)) target.fromArray(focus);
+    else {
+      const f = (this._focusFrame = this._compiled.sample(this._time, this._focusFrame));
+      const joint = (name) => f.joints.pos[this._body.rig.index.get(name)];
+      if (focus === 'racket.head' || focus === 'racket.tip') target.copy(f.racket[focus.slice(7)]);
+      else if (focus !== 'body' && joint(focus)) target.copy(joint(focus));
+      else {
+        target.copy(joint('pelvis'));
+        target.y += 0.2;
+      }
+    }
+    target.set(side * (home.x - target.x), target.y, home.z - target.z);
+    const az = (azimuth * Math.PI) / 180, el = (elevation * Math.PI) / 180;
+    // a tall, narrow picture steps back so that the figure still fits across it
+    const back = clamp(0.8 / Math.max(0.2, this._camera.aspect), 1, 1.6);
+    position.set(-side * Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el))
+      .multiplyScalar(distance * back).add(target);
+    return this._pose;
+  }
+
+  _placeCamera(animate, orbit = false) {
     if (!this._controls) return;
     if (this._ar) {
       this._arStale = true;
@@ -899,6 +964,7 @@ export class StrokeViewer extends EventTarget {
     if (animate) {
       this._tween = {
         start: performance.now(),
+        orbit, // swing round the target rather than cut through the figure
         position: this._camera.position.clone(),
         target: this._controls.target.clone(),
       };
@@ -916,10 +982,16 @@ export class StrokeViewer extends EventTarget {
     if (this._tween) {
       const tw = this._tween;
       // wall clock, so that a transition takes the same time on a slow device
-      const done = clamp((performance.now() - tw.start) / (TWEEN * 1000), 0, 1);
+      const done = clamp((performance.now() - tw.start) / ((tw.orbit ? FOCUS_TWEEN : TWEEN) * 1000), 0, 1);
       const u = ease(done);
-      this._camera.position.lerpVectors(tw.position, d.position, u);
       this._controls.target.lerpVectors(tw.target, d.target, u);
+      if (tw.orbit) {
+        const a = new THREE.Spherical().setFromVector3(tw.position.clone().sub(tw.target));
+        const b = new THREE.Spherical().setFromVector3(d.position.clone().sub(d.target));
+        const turn = Math.atan2(Math.sin(b.theta - a.theta), Math.cos(b.theta - a.theta));
+        a.set(a.radius + (b.radius - a.radius) * u, a.phi + (b.phi - a.phi) * u, a.theta + turn * u);
+        this._camera.position.setFromSpherical(a).add(this._controls.target);
+      } else this._camera.position.lerpVectors(tw.position, d.position, u);
       this._camera.lookAt(this._controls.target);
       this._anchor.copy(d.target);
       this._azimuth = Math.atan2(d.position.x - d.target.x, d.position.z - d.target.z);
@@ -935,7 +1007,7 @@ export class StrokeViewer extends EventTarget {
     const az = Math.atan2(d.position.x - d.target.x, d.position.z - d.target.z);
     const turn = Math.atan2(Math.sin(az - this._azimuth), Math.cos(az - this._azimuth));
     this._azimuth = az;
-    if (this._view === 'wrist' && !this._anatomy && Math.abs(turn) > 1e-6) {
+    if (this._view === 'wrist' && !this._anatomy && !this._focus && Math.abs(turn) > 1e-6) {
       this._camera.position.sub(this._controls.target).applyAxisAngle(THREE.Object3D.DEFAULT_UP, turn).add(this._controls.target);
     }
     return this._controls.update();
@@ -1023,6 +1095,8 @@ export class StrokeViewer extends EventTarget {
       }
       const hips = f.joints.pos[body.rig.index.get('pelvis')];
       this._blob.position.set(hips.x, 0.008, hips.z);
+      this._callouts.group.visible = !this._ar;
+      if (!this._ar) this._callouts.update(f, this._camera, this.container.clientHeight);
       if (this._ar) this._drawAR(f);
       else if (this._cmp) {
         this._ball.visible &&= this._inLane(this._home, f.ball.pos, 1);
@@ -1046,6 +1120,10 @@ export class StrokeViewer extends EventTarget {
       if (net) net.visible = this._anatomy || this._view === 'court' || this._camera.position.z * this._controls.target.z > 0;
     }
     this._renderer.render(this._scene, this._activeCamera);
+    if (c && body && !this._anatomy && !this._ar) {
+      const { clientWidth: w, clientHeight: h } = this.container;
+      this._callouts.place(this._camera, w, h, this._insets);
+    } else this._callouts.hide();
     if (c && !this._anatomy) {
       if (phase !== this._phase) {
         this._phase = phase;

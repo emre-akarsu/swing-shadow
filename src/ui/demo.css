@@ -1,0 +1,82 @@
+/* The ideal swing demo of the Shadow coach. The 3D picture sits in .dm-hole, so no control covers it. */
+
+/* while the demo is wanted or on, the camera view and its controls are out of the way */
+.sh.sh-demo .sh-video, .sh.sh-demo .sh-touch, .sh.sh-demo .sh-message, .sh.sh-demo .sh-bar { display: none !important; }
+.sh.sh-demo .sh-top, .sh.sh-demo .sh-lower { display: none !important; }
+.sh.sh-demo.sh-demo-wait .sh-coach { visibility: hidden; }
+.sh.sh-demo:not(.sh-demo-wait) .sh-banner { display: none !important; }
+.sh.sh-demo:not(.sh-demo-wait) .sh-coach { pointer-events: auto; }
+
+.dm { position: absolute; inset: 0; z-index: 3; display: grid; pointer-events: none; color: #fff;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto auto; grid-template-areas: "head" "hole" "card" "bar"; }
+.dm[data-shape="land"] { grid-template-columns: minmax(0, 260px) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; grid-template-areas: "head hole" "card hole" "bar bar"; }
+.dm-hole { grid-area: hole; min-width: 0; min-height: 0; }
+.dm-head, .dm-card, .dm-bar { pointer-events: auto; min-width: 0; background: #0b1713; }
+
+.dm-head { grid-area: head; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 6px 8px; }
+.dm[data-shape="land"] .dm-head { flex-direction: column; align-items: stretch; }
+.dm-name { display: grid; min-width: 0; line-height: 1.2; }
+.dm-name span { font-size: .68rem; text-transform: uppercase; letter-spacing: .09em; font-weight: 700; color: #7fe0ff; }
+.dm-title { font-size: .92rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dm-tools { display: flex; gap: 4px; flex: none; }
+.dm-tools > * { min-height: 40px; min-width: 44px; padding: 4px 10px; border: 1px solid #fff5; border-radius: 99px; background: #000a; color: #fff; font-size: .8rem; white-space: nowrap; }
+.dm-tools .dm-skip { text-decoration: underline; }
+
+.dm-card { grid-area: card; display: flex; flex-direction: column; gap: 4px; padding: 8px 12px; height: 140px; overflow: auto; }
+.dm[data-shape="land"] .dm-card { height: auto; min-height: 0; }
+.dm-cardhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+.dm[data-shape="land"] .dm-cardhead { flex-direction: column; }
+.dm-count { font-size: .78rem; font-weight: 700; color: #ffb020; font-variant-numeric: tabular-nums; }
+.dm-point { font-size: 1.1rem; line-height: 1.25; }
+.dm-text { margin: 0; font-size: .86rem; line-height: 1.4; opacity: .92; }
+.dm-cardfoot { display: flex; margin-top: auto; flex: none; }
+.dm-holdbtn { gap: 8px; padding: 2px 14px 2px 4px; }
+.dm-ring { position: relative; display: grid; place-items: center; width: 36px; height: 36px; }
+.dm-ring svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+.dm-ring circle { fill: none; stroke: #fff3; stroke-width: 4; }
+.dm-ring .dm-arc { stroke: #ffb020; }
+.dm-ring b { position: relative; font-size: .82rem; }
+/* a narrow phone: the countdown sits beside the heading so the whole note fits */
+.dm[data-shape="tall"] .dm-card { position: relative; }
+.dm[data-shape="tall"] .dm-cardhead { padding-right: 112px; min-height: 40px; align-content: center; }
+.dm[data-shape="tall"] .dm-cardfoot { position: absolute; top: 6px; right: 8px; margin: 0; }
+
+.dm-bar { grid-area: bar; display: flex; flex-direction: column; gap: 4px; padding: 2px 8px 8px; border-top: 1px solid #fff2; }
+.dm-track { position: relative; height: 40px; }
+.dm-scrub { -webkit-appearance: none; appearance: none; position: absolute; inset: 0; width: 100%; height: 40px; margin: 0; background: transparent; cursor: pointer; touch-action: none; }
+.dm-scrub::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, #7fe0ff calc(var(--p, 0) * 100%), #fff3 0); }
+.dm-scrub::-moz-range-track { height: 6px; border-radius: 3px; background: #fff3; }
+.dm-scrub::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -8px; border-radius: 50%; background: #fff; border: 0; }
+.dm-scrub::-moz-range-thumb { width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 0; }
+.dm-ticks { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
+.dm-ticks i { position: absolute; top: 15px; left: calc(11px + (100% - 22px) * var(--at)); width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: #ffb020; border: 2px solid #0b1713; }
+.dm-ticks i.on { top: 12px; width: 16px; height: 16px; margin-left: -8px; }
+
+.dm-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; }
+.dm-group { display: flex; gap: 4px; }
+.dm-btn, .dm-seg { display: inline-flex; align-items: center; justify-content: center; min-width: 42px; min-height: 44px; padding: 4px 8px; border: 1px solid #fff4; border-radius: 10px; background: #ffffff14; color: #fff; font-size: .86rem; white-space: nowrap; }
+.dm-btn:hover, .dm-seg:hover { border-color: #fff; }
+.dm-icon { min-width: 44px; font-size: 1.15rem; }
+.dm-seg[aria-pressed="true"] { background: #fff; border-color: #fff; color: #10231c; font-weight: 700; }
+.dm-start { min-width: 112px; min-height: 48px; background: var(--clay); border-color: var(--clay); color: var(--clay-ink); font-weight: 700; font-size: 1rem; }
+.dm[data-shape="tall"] .dm-views { width: 100%; }
+.dm[data-shape="tall"] .dm-views .dm-seg { flex: 1; }
+.dm[data-shape="tall"] .dm-start { width: 100%; }
+.dm[data-shape="land"] .dm-row { gap: 4px 8px; }
+
+/* the routine list is beside the picture on a wide screen, so the demo needs no button for it there */
+@media (min-width: 761px) {
+  .sh:not(.sh-full) .dm-routines { display: none; }
+}
+/* a phone held sideways is very short: the demo takes the whole screen */
+@media (orientation: landscape) and (max-height: 520px) {
+  .sh.sh-demo { position: fixed; inset: 0; z-index: 2000; width: 100vw; height: 100dvh; grid-template-columns: minmax(0, 1fr); background: #000; }
+  .sh.sh-demo .sh-picker { display: none; position: absolute; inset: 0; z-index: 5; border: 0; }
+  .sh.sh-demo .sh-picker.open { display: block; }
+  .sh.sh-demo .sh-picker .sh-close { display: inline-flex; }
+  .sh.sh-demo .dm-routines { display: inline-flex; }
+  .dm-head { gap: 4px; padding: 4px 8px; }
+  .dm-card { padding: 4px 10px; }
+  .dm-bar { padding-bottom: 4px; gap: 0; }
+}

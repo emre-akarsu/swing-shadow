@@ -2,6 +2,7 @@
 // set so you can swing along. The camera picture stays on the device; nothing is recorded or uploaded.
 import { h, put, clamp, pretty, loadData, store } from './dom.js';
 import { STROKES, loadStroke, loadMotion, strokeInfo } from '../data/strokes/index.js';
+import { createDemo, loadDemoStyles } from './demo.js';
 
 const SPEEDS = [0.25, 0.5, 0.75, 1];
 const FACINGS = [['auto', 'Auto'], [180, 'Facing away'], [-90, 'Side-on left'], [90, 'Side-on right'], [0, 'Facing me']];
@@ -43,7 +44,7 @@ export async function shadow(ctx, id) {
   let alive = true;
   let cleanup = () => {};
   ctx.onLeave(() => { alive = false; cleanup(); });
-  await loadStyles();
+  await Promise.all([loadStyles(), loadDemoStyles()]);
   const [routines, footwork] = await Promise.all([loadRoutines(), loadData('footwork')]);
   if (!alive || !ctx.alive()) return;
 
@@ -58,6 +59,7 @@ export async function shadow(ctx, id) {
     parts: saved.parts !== false,
     hand: saved.hand === 'left' ? 'left' : 'right',
     speech: saved.speech === true,
+    demo: saved.demo !== false,
     spot: saved.spot && Number.isFinite(saved.spot.x + saved.spot.y + saved.spot.height) ? saved.spot : null,
     routine: saved.routine,
   };
@@ -85,8 +87,9 @@ export async function shadow(ctx, id) {
   const fullBtn = button('sh-pill sh-full-btn', 'Full screen', () => setFull(!root.classList.contains('sh-full')), { 'aria-pressed': 'false', 'data-act': 'full' });
   const tipsBtn = button('sh-pill sh-tips-btn', 'Show tips', () => { const on = !root.classList.contains('sh-tips'); root.classList.toggle('sh-tips', on); tipsBtn.textContent = on ? 'Hide tips' : 'Show tips'; showControls(); }, { 'data-act': 'tips' });
   const sideBtn = button('sh-pill sh-side-btn', 'Coach to side', () => fitSide(spot().x > 0.5 && fitted ? 'left' : 'right'), { 'data-act': 'side', title: 'Stand the coach at the side of the picture, sized to fit. Press again for the other side.' });
+  const watchBtn = button('sh-pill sh-watch', 'Watch ideal swing', () => watchIdeal(), { 'data-act': 'watch' });
   const stageEl = h('div', { class: 'sh-stage' }, video, coachHost, touch,
-    h('div', { class: 'sh-top' }, h('div', { class: 'sh-count' }, title, repCount, setCount, speedNote), h('div', { class: 'sh-tools' }, fullBtn, sideBtn, tipsBtn, routineBtn, flip)),
+    h('div', { class: 'sh-top' }, h('div', { class: 'sh-left' }, h('div', { class: 'sh-count' }, title, repCount, setCount, speedNote), watchBtn), h('div', { class: 'sh-tools' }, fullBtn, sideBtn, tipsBtn, routineBtn, flip)),
     banner, h('div', { class: 'sh-lower' }, note, caption), message);
 
   const playBtn = button('btn primary sh-play', 'Pause', () => togglePlay());
@@ -112,6 +115,7 @@ export async function shadow(ctx, id) {
   const handBtn = button('toggle', 'Left-handed', () => { prefs.hand = prefs.hand === 'left' ? 'right' : 'left'; save(); viewer?.setHand(prefs.hand); paintSettings(); }, { 'data-toggle': 'hand' });
   const speechBtn = button('toggle', 'Spoken cues', () => { prefs.speech = !prefs.speech; save(); paintSettings(); if (prefs.speech) say(run.def?.cue ?? 'Spoken cues on.'); else hush(); }, { 'data-toggle': 'speech' });
   const partsBtn = button('toggle', 'Body-part colours', () => { prefs.parts = !prefs.parts; save(); applyAR(); applyAnchor(); paintSettings(); }, { 'data-toggle': 'parts' });
+  const demoBtn = button('toggle', 'Show the ideal swing first', () => { prefs.demo = !prefs.demo; save(); paintSettings(); }, { 'data-toggle': 'demo' });
   const legend = h('div', { class: 'sh-legend' }, [['#ff7a1a', 'Racket arm'], ['#ffd21a', 'Other arm'], ['#1e9bff', 'Trunk'], ['#ff3d8b', 'Racket-side leg'], ['#a374ff', 'Other leg']]
     .map(([c, t]) => h('span', {}, h('i', { style: `background:${c}` }), t)));
   const modeHelp = h('p', { class: 'muted' });
@@ -121,6 +125,7 @@ export async function shadow(ctx, id) {
     h('h3', {}, 'Where the coach stands'), h('div', { class: 'chiprow' }, modeBtns), modeHelp,
     h('h3', {}, 'Which way the coach faces'), h('div', { class: 'chiprow' }, facingBtns),
     sizeRow, opacityRow,
+    h('div', { class: 'chiprow' }, demoBtn),
     h('div', { class: 'chiprow' }, partsBtn, handBtn, 'speechSynthesis' in window ? speechBtn : null),
     legend,
     h('p', { class: 'sh-privacy' }, 'The camera picture stays on your device. Nothing is recorded or uploaded.'),
@@ -176,6 +181,7 @@ export async function shadow(ctx, id) {
   function hush() { if ('speechSynthesis' in window) speechSynthesis.cancel(); }
 
   // ---------------------------------------------------------------- coach placement
+  let demo = null, demoing = false, refit = false;
   let viewer = null, stream = null, mirrored = true, source = 'starting';
   let tracked = null, shown = null, anchorRaf = 0, lastAnchor = null, poseFacing = null;
 
@@ -214,12 +220,14 @@ export async function shadow(ctx, id) {
     document.documentElement.classList.toggle('sh-noscroll', on);
     fullBtn.setAttribute('aria-pressed', on);
     fullBtn.textContent = on ? 'Exit full screen' : 'Full screen';
+    if (demoing) refit = true;
+    demoFullBtn.textContent = on ? 'Exit full screen' : 'Full screen';
     showControls();
     // real browser full screen where it exists (not on iPhone); the page layout above works either way
     if (on && !document.fullscreenElement) root.requestFullscreen?.({ navigationUI: 'hide' })?.catch?.(() => {});
     if (!on && document.fullscreenElement) document.exitFullscreen?.()?.catch?.(() => {});
-    setTimeout(() => { if (alive && fitted) fitSide(root.dataset.side === 'left' ? 'left' : 'right'); }, 450);
-    requestAnimationFrame(() => { if (!alive) return; if (fitted) fitSide(spot().x > 0.5 ? 'right' : 'left'); else applyAnchor(); });
+    setTimeout(() => { if (alive && fitted && !demoing) fitSide(root.dataset.side === 'left' ? 'left' : 'right'); }, 450);
+    requestAnimationFrame(() => { if (!alive || demoing) return; if (fitted) fitSide(spot().x > 0.5 ? 'right' : 'left'); else applyAnchor(); });
   }
   const onFullChange = () => { if (!document.fullscreenElement && root.classList.contains('sh-full')) setFull(false); };
   document.addEventListener('fullscreenchange', onFullChange);
@@ -245,6 +253,7 @@ export async function shadow(ctx, id) {
     viewer?.setARAnchor?.(lastAnchor);
   }
   function applyAR() {
+    if (demoing) return; // the demo shows the normal scene
     viewer?.setAR?.({ ghost: true, opacity: prefs.opacity, color: '#39d0ff', racket: true, ball: false, trail: false, parts: prefs.parts });
   }
   function glide(now, last) {
@@ -305,7 +314,7 @@ export async function shadow(ctx, id) {
   async function startTracking() {
     const mine = ++poseRun;
     clearTimeout(poseTimer);
-    if (prefs.mode !== 'onme' || source !== 'camera') return;
+    if (prefs.mode !== 'onme' || source !== 'camera' || demoing) return;
     showNote('Finding you…', 0);
     try {
       if (!pose) {
@@ -421,6 +430,7 @@ export async function shadow(ctx, id) {
     partsBtn.setAttribute('aria-pressed', String(prefs.parts));
     legend.hidden = !prefs.parts;
     speechBtn.setAttribute('aria-pressed', String(prefs.speech));
+    demoBtn.setAttribute('aria-pressed', String(prefs.demo));
     modeHelp.textContent = prefs.mode === 'onme'
       ? 'The coach follows your feet and takes your height, so the shadow sits on you. Keep your whole body in the picture.'
       : 'Drag on the picture to move the coach. Pinch, scroll or use the slider to resize.';
@@ -640,13 +650,95 @@ export async function shadow(ctx, id) {
     paintRun();
   }
 
+  // ---------------------------------------------------------------- the ideal swing, before the camera view
+  let resumeTo = null;
+  const demoFullBtn = button('dm-full', 'Full screen', () => setFull(!root.classList.contains('sh-full')), { 'data-dm': 'full' });
+  const demoPickBtn = button('dm-routines', 'Routines', () => openSheet(picker), { 'data-dm': 'routines' });
+
+  /** Hide the camera view. `wait` while the movement is still loading. */
+  function hideDrill(wait) {
+    demoing = true;
+    root.classList.add('sh-demo');
+    root.classList.toggle('sh-demo-wait', wait);
+  }
+  /** Back to the camera view, with the coach placed as before. */
+  function closeDemo() {
+    if (!demoing) return;
+    demo?.hide();
+    demoing = false;
+    resumeTo = null;
+    root.classList.remove('sh-demo', 'sh-demo-wait');
+    applyAR();
+    // full screen was switched during the demo: fit the coach to the new picture
+    if (refit && fitted && prefs.mode !== 'onme') fitSide(root.dataset.side === 'left' ? 'left' : 'right'); else applyAnchor();
+    refit = false;
+    viewer?.setSpeed(speedOf());
+    startTracking();
+    showControls();
+  }
+  function openDemo(startLabel) {
+    closeSheet(settings);
+    closeSheet(picker);
+    stopTracking();
+    showNote('');
+    hush();
+    hideDrill(false);
+    viewer.setAR(null);
+    demo ??= createDemo({ viewer, host: stageEl, surface: coachHost, onStart: leaveDemo, onSkip: leaveDemo, tools: [demoFullBtn, demoPickBtn] });
+    run.state = 'demo';
+    paintRun();
+    demo.show({ content: run.content }, run.content, { title: setName(run.def.motion), startLabel })
+      .catch((e) => { console.error(e); leaveDemo(); });
+  }
+  function leaveDemo() {
+    if (!demoing) return;
+    const back = resumeTo;
+    closeDemo();
+    if (!back) { // the start of a routine or of a new movement
+      run.paused = false;
+      viewer.setTime(0);
+      paintCaption(viewer.getPhases()[0]?.id);
+      getReady(2600, true);
+      return;
+    }
+    run.state = back.state;
+    paintCaption(viewer.getPhases()[0]?.id);
+    if (back.state === 'playing') {
+      viewer.setTime(back.time);
+      run.last = back.time;
+      paintCaption(viewer.compiled?.sample(back.time)?.phase);
+      if (!run.paused && !run.held) viewer.play();
+      paintRun();
+    } else if (back.state === 'ready') {
+      viewer.setTime(0);
+      getReady(1500, run.reps === 0);
+    } else {
+      viewer.setTime(back.time);
+      paintRun();
+    }
+  }
+  /** The "Watch ideal swing" button: the routine waits until the demo is left. */
+  function watchIdeal() {
+    if (!viewer || demoing || !run.def || run.state === 'loading') return;
+    const back = { state: run.state, time: viewer.time };
+    clearTimers();
+    viewer.pause();
+    resumeTo = back;
+    openDemo('Back to drill');
+  }
+
   async function goSet(index, restart) {
     if (!run.routine) return;
     const next = clamp(index, 0, run.routine.sets.length - 1);
     if (next !== index && !restart) return;
     const seq = ++run.seq;
     clearTimers();
+    // a demo comes first for a newly chosen routine, and when a set brings a different movement
+    const motion = run.routine.sets[next].motion;
+    const wantDemo = prefs.demo && (run.fresh || (!restart && motion !== run.motion));
+    closeDemo();
     viewer?.pause();
+    if (wantDemo) hideDrill(true);
     run.set = next;
     run.def = run.routine.sets[next];
     run.reps = 0;
@@ -659,13 +751,18 @@ export async function shadow(ctx, id) {
     const mv = run.def.motion;
     const mod = mv.startsWith('fw_') ? { motion: await loadMotion(mv), content: null } : await loadStroke(mv);
     if (!alive || seq !== run.seq) return;
-    if (!mod.motion) { showBanner('This movement could not be loaded', 'Check your connection, or pick another routine.'); return; }
+    if (!mod.motion) { closeDemo(); showBanner('This movement could not be loaded', 'Check your connection, or pick another routine.'); return; }
     run.content = mod.content;
     await viewerReady;
-    if (!alive || seq !== run.seq || !viewer) return;
+    if (!alive || seq !== run.seq) return;
+    if (!viewer) { closeDemo(); return; }
     await viewer.setStroke(mod);
     if (!alive || seq !== run.seq) return;
     viewer.pause();
+    run.fresh = false;
+    run.motion = run.def.motion;
+    if (wantDemo && viewer.duration > 0) { banner.hidden = true; openDemo('Start drill'); return; }
+    closeDemo();
     viewer.setSpeed(speedOf());
     viewer.setTime(0);
     applyAR();
@@ -677,6 +774,7 @@ export async function shadow(ctx, id) {
   function choose(routine, fromUser) {
     run.routine = routine;
     run.speed = null;
+    run.fresh = true;
     if (fromUser) {
       run.paused = false;
       prefs.routine = routine.id;
@@ -687,7 +785,7 @@ export async function shadow(ctx, id) {
   }
 
   function togglePlay() {
-    if (!run.routine || run.state === 'loading') return;
+    if (!run.routine || run.state === 'loading' || demoing) return;
     if (run.state === 'done') { goSet(0, true); return; }
     run.paused = !run.paused;
     if (run.paused) {
@@ -705,7 +803,7 @@ export async function shadow(ctx, id) {
   function holdRun() {
     run.held = true;
     clearTimers();
-    viewer?.pause();
+    if (!demoing) viewer?.pause(); // the demo needs no camera and keeps playing
   }
   function resume() {
     if (!run.held || !alive || source === 'none') return;
@@ -728,6 +826,8 @@ export async function shadow(ctx, id) {
     if (document.fullscreenElement) document.exitFullscreen?.()?.catch?.(() => {});
     cameraSeq++;
     run.seq++;
+    demo?.dispose();
+    demo = null;
     clearTimers();
     clearTimeout(noteTimer);
     stopTracking();
@@ -744,6 +844,7 @@ export async function shadow(ctx, id) {
   // for tools/shadow-test.mjs
   window.shadowCoach = {
     get viewer() { return viewer; }, get stream() { return stream; }, get anchor() { return lastAnchor; },
+    get demo() { return demo; }, get state() { return run.state; },
     get mirrored() { return mirrored; }, get tracked() { return tracked; }, get source() { return source; },
   };
 
