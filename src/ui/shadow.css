@@ -107,3 +107,45 @@ html.sh-noscroll, html.sh-noscroll body { overflow: hidden; }
 .sh-legend { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 8px 0; font-size: .82rem; }
 .sh-legend span { display: inline-flex; align-items: center; gap: 5px; }
 .sh-legend i { width: 12px; height: 12px; border-radius: 3px; border: 1px solid #0006; }
+
+/* full screen: keep clear of the notch and rounded corners */
+.sh.sh-full .sh-top { left: calc(10px + env(safe-area-inset-left)); right: calc(10px + env(safe-area-inset-right)); }
+.sh.sh-full .sh-lower { left: calc(10px + env(safe-area-inset-left)); }
+.sh.sh-full .sh-bar { padding-left: calc(8px + env(safe-area-inset-left)); padding-right: calc(8px + env(safe-area-inset-right)); }
+/* a phone held sideways: everything compact, and one side of the picture left free for the coach */
+@media (orientation: landscape) and (max-height: 520px) {
+  .sh.sh-full { --free-l: 0%; --free-r: 27%; }
+  .sh.sh-full[data-side="left"] { --free-l: 27%; --free-r: 0%; }
+  .sh.sh-full .sh-top { top: calc(6px + env(safe-area-inset-top)); left: calc(8px + env(safe-area-inset-left) + var(--free-l)); right: calc(8px + env(safe-area-inset-right) + var(--free-r)); align-items: center; }
+  .sh.sh-full .sh-count { max-width: 46%; padding: 4px 10px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+  .sh.sh-full .sh-title, .sh.sh-full .sh-speednote { display: none; }
+  .sh.sh-full .sh-rep { font-size: 1.05rem; line-height: 1.2; }
+  .sh.sh-full .sh-set { font-size: .72rem; }
+  .sh.sh-full .sh-tools { flex-direction: row; flex-wrap: nowrap; gap: 4px; }
+  .sh.sh-full .sh-pill { padding: 4px 9px; font-size: .74rem; }
+  .sh.sh-full .sh-lower { left: calc(8px + env(safe-area-inset-left) + var(--free-l)); right: calc(8px + env(safe-area-inset-right) + var(--free-r)); bottom: calc(46px + env(safe-area-inset-bottom)); align-items: flex-start; }
+  .sh.sh-full .sh-caption { padding: 5px 10px; max-width: 100%; }
+  .sh.sh-full .sh-caption .sh-text { display: none; }
+  .sh.sh-full .sh-caption[aria-expanded="true"] .sh-text { display: block; }
+  .sh.sh-full .sh-cue { font-size: .92rem; }
+  .sh.sh-full .sh-bar { left: var(--free-l); right: var(--free-r); justify-content: flex-start; flex-wrap: nowrap; gap: 4px 6px; padding-top: 6px; padding-bottom: calc(5px + env(safe-area-inset-bottom)); overflow-x: auto; }
+  .sh.sh-full[data-side="left"] .sh-bar { padding-left: 8px; }
+  .sh.sh-full[data-side="right"] .sh-bar { padding-right: 8px; }
+  .sh.sh-full .sh-bar .btn { min-height: 30px; padding: 2px 8px; font-size: .8rem; }
+  .sh.sh-full .sh-bar .seg { padding: 2px 6px; font-size: .78rem; }
+  .sh.sh-full .sh-transport { flex-wrap: nowrap; gap: 4px; }
+  .sh.sh-full .sh-settings { max-height: 88%; }
+}
+
+/* full screen is for watching the drill: no coaching text unless asked for, buttons fade when not in use */
+.sh-tips-btn { display: none; }
+.sh.sh-full .sh-tips-btn { display: inline-flex; }
+.sh.sh-full:not(.sh-tips) .sh-lower .sh-caption { display: none; }
+.sh.sh-full .sh-count { padding: 4px 10px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; background: #0007; }
+.sh.sh-full .sh-title, .sh.sh-full .sh-speednote, .sh.sh-full .sh-set { display: none; }
+.sh.sh-full .sh-rep { font-size: 1.05rem; line-height: 1.2; }
+.sh.sh-full .sh-tools, .sh.sh-full .sh-bar { transition: opacity .35s; }
+.sh.sh-full.sh-idle .sh-tools, .sh.sh-full.sh-idle .sh-bar { opacity: 0; pointer-events: none; }
+.sh.sh-full.sh-idle .sh-count { opacity: .75; }
+.sh.sh-full .sh-banner { top: calc(52px + env(safe-area-inset-top)); transform: translate(-50%, 0); width: auto; padding: 5px 14px; grid-auto-flow: column; gap: 8px; align-items: baseline; }
+.sh.sh-full .sh-banner strong { font-size: .95rem; }

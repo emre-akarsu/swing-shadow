@@ -83,9 +83,10 @@ export async function shadow(ctx, id) {
   const flip = button('sh-pill sh-flip', 'Switch camera', () => switchCamera());
   const routineBtn = button('sh-pill sh-pick', 'Routines', () => openSheet(picker), { 'aria-haspopup': 'true' });
   const fullBtn = button('sh-pill sh-full-btn', 'Full screen', () => setFull(!root.classList.contains('sh-full')), { 'aria-pressed': 'false', 'data-act': 'full' });
+  const tipsBtn = button('sh-pill sh-tips-btn', 'Show tips', () => { const on = !root.classList.contains('sh-tips'); root.classList.toggle('sh-tips', on); tipsBtn.textContent = on ? 'Hide tips' : 'Show tips'; showControls(); }, { 'data-act': 'tips' });
   const sideBtn = button('sh-pill sh-side-btn', 'Coach to side', () => fitSide(spot().x > 0.5 && fitted ? 'left' : 'right'), { 'data-act': 'side', title: 'Stand the coach at the side of the picture, sized to fit. Press again for the other side.' });
   const stageEl = h('div', { class: 'sh-stage' }, video, coachHost, touch,
-    h('div', { class: 'sh-top' }, h('div', { class: 'sh-count' }, title, repCount, setCount, speedNote), h('div', { class: 'sh-tools' }, fullBtn, sideBtn, routineBtn, flip)),
+    h('div', { class: 'sh-top' }, h('div', { class: 'sh-count' }, title, repCount, setCount, speedNote), h('div', { class: 'sh-tools' }, fullBtn, sideBtn, tipsBtn, routineBtn, flip)),
     banner, h('div', { class: 'sh-lower' }, note, caption), message);
 
   const playBtn = button('btn primary sh-play', 'Pause', () => togglePlay());
@@ -160,6 +161,7 @@ export async function shadow(ctx, id) {
   let noteTimer = 0;
   function showNote(text, ms = 7000) {
     clearTimeout(noteTimer);
+    clearTimeout(idleTimer);
     note.textContent = text;
     note.hidden = !text;
     if (text && ms) noteTimer = setTimeout(() => { note.hidden = true; }, ms);
@@ -183,7 +185,12 @@ export async function shadow(ctx, id) {
   const sideSpot = (shape, side) => {
     const full = root.classList.contains('sh-full');
     // the feet stay above the coaching caption, the head below the buttons
-    const at = shape === 'tall' ? { x: 0.67, y: full ? 0.7 : 0.72, height: 0.4 } : { x: 0.83, y: full ? 0.84 : 0.9, height: 0.6 };
+    // a phone held sideways is very short: the coach gets its own column, the controls keep to the other side
+    const short = shape === 'wide' && full && stageEl.clientHeight < 520;
+    // full screen shows the drill and little else, so the coach can be large
+    const at = shape === 'tall' ? (full ? { x: 0.66, y: 0.9, height: 0.56 } : { x: 0.67, y: 0.72, height: 0.4 })
+      : short ? { x: 0.8, y: 0.96, height: 0.84 } : full ? { x: 0.8, y: 0.93, height: 0.74 } : { x: 0.83, y: 0.9, height: 0.6 };
+    root.dataset.side = side;
     return side === 'left' ? { ...at, x: 1 - at.x } : at;
   };
   let fitted = true;
@@ -194,19 +201,29 @@ export async function shadow(ctx, id) {
     save();
     applyAnchor();
   }
+  // in full screen the buttons fade away after a few seconds; a tap on the picture brings them back
+  let idleTimer = 0;
+  function showControls() {
+    root.classList.remove('sh-idle');
+    clearTimeout(idleTimer);
+    if (root.classList.contains('sh-full')) idleTimer = setTimeout(() => { if (alive && !root.querySelector('.sh-sheet.open, .sh-settings:not([hidden])') && message.hidden) root.classList.add('sh-idle'); }, 3500);
+  }
   /** Full screen: the picture fills the whole screen and the controls float over it. */
   function setFull(on) {
     root.classList.toggle('sh-full', on);
     document.documentElement.classList.toggle('sh-noscroll', on);
     fullBtn.setAttribute('aria-pressed', on);
     fullBtn.textContent = on ? 'Exit full screen' : 'Full screen';
+    showControls();
     // real browser full screen where it exists (not on iPhone); the page layout above works either way
     if (on && !document.fullscreenElement) root.requestFullscreen?.({ navigationUI: 'hide' })?.catch?.(() => {});
     if (!on && document.fullscreenElement) document.exitFullscreen?.()?.catch?.(() => {});
+    setTimeout(() => { if (alive && fitted) fitSide(root.dataset.side === 'left' ? 'left' : 'right'); }, 450);
     requestAnimationFrame(() => { if (!alive) return; if (fitted) fitSide(spot().x > 0.5 ? 'right' : 'left'); else applyAnchor(); });
   }
   const onFullChange = () => { if (!document.fullscreenElement && root.classList.contains('sh-full')) setFull(false); };
   document.addEventListener('fullscreenchange', onFullChange);
+  root.addEventListener('pointerdown', showControls, true);
   function spot() {
     const shape = shapeOf();
     if (!prefs.spot || prefs.spot.shape !== shape) {
