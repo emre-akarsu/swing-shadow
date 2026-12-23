@@ -156,6 +156,7 @@ export function buildShadowCoach() {
       const meshes = [], others = [];
       for (const root of roots) {
         root.traverse((o) => {
+          if (o.userData.mannequin) return; // the mannequin look is see-through by itself
           if (o.isLineSegments) others.push(o);
           // the tinted string faces of the racket are left out, or the head would be a solid paddle
           else if (o.isMesh) (o.material.transparent && !o.isSkinnedMesh ? others : meshes).push(o);

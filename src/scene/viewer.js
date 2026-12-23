@@ -4,6 +4,7 @@
 // speed, snapshot(), dispose(), getInfo(), setCompare(faultMotion|null), comparing, setInsets(top, bottom).
 // Ideal swing demo (docs/DEMO.md): setCallouts(list|null), setFocusView(view|null, {animate}), focusView.
 // Augmented reality: setAR(cfg|null), setARAnchor(anchor), getARInfo(), ar (see those methods).
+// Looks: setBodyStyle('muscles' | 'mannequin'), setOutfit(colors), bodyStyle, outfit, setStyleDebug(on, offset, solid).
 // Extra events: 'error' {message}, 'quality' {lite}.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
@@ -18,6 +19,7 @@ import { buildCallouts } from './callouts.js';
 import { prepareMuscles, loadsAt } from './muscles.js';
 import { analyseStroke, viewPose, compareLayout, fitDistance, FOV, VIEW_NAMES } from './cameras.js';
 import { buildFaultActor, buildLabel, disposeSkeletons, COMPARE_COLORS } from './compare.js';
+import { OUTFITS } from '../data/outfits.js';
 import { AR_FOV, arConfig, defaultAnchor, measureStature, placeARCamera, buildShadowCoach } from './ar.js';
 
 const STEP = 1 / 60;
@@ -30,6 +32,9 @@ const SLOW_FRAME = 1 / 24;
 const vec = () => new THREE.Vector3();
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const ease = (u) => u * u * (3 - 2 * u);
+/** The second figure of a comparison in the mannequin look: cool colours, like its muscle tint. */
+const FAULT_SKIN = '#aebfda';
+const FAULT_OUTFIT = { shirt: '#5577ad', shorts: '#2d3f66', shoes: '#c4d3ec', socks: '#c4d3ec', band: '#5577ad' };
 
 export class StrokeViewer extends EventTarget {
   constructor(container) {
@@ -51,6 +56,8 @@ export class StrokeViewer extends EventTarget {
     this._info = null;
     this._frame = null;
     this._body = null;
+    this._bodyStyle = 'muscles';
+    this._outfit = { ...OUTFITS[0].colors };
     this._muscles = [];
     this._loads = new Map();
     this._anatomy = null;
@@ -269,6 +276,11 @@ export class StrokeViewer extends EventTarget {
       }
       const compiled = compileStroke(def, body.rig);
       actor = buildFaultActor(body, compiled, this._blob);
+      await this._dressFault(body);
+      if (seq !== this._cmpSeq || this._disposed) {
+        actor.dispose();
+        return;
+      }
     } catch (e) {
       body?.dispose();
       this._fail(`Comparison could not be shown: ${e.message}`);
@@ -371,6 +383,11 @@ export class StrokeViewer extends EventTarget {
     }
     // measured before the figure is posed
     this._stature = measureStature(body.object3D);
+    await this._dress(body);
+    if (seq !== this._bodySeq || this._disposed) {
+      body.dispose();
+      return;
+    }
     this._coach?.restore();
     if (this._body) {
       this._home.remove(this._body.object3D);
@@ -394,6 +411,64 @@ export class StrokeViewer extends EventTarget {
     if (this._anatomy) this.showAnatomy(this._anatomy.muscles);
     this._invalidate();
     this._emit('loaded', { id: this._compiled?.def.id ?? null, gender: this._gender, lite: this._lite });
+  }
+
+  // ------------------------------------------------------------- looks
+  get bodyStyle() { return this._bodyStyle; }
+  get outfit() { return { ...this._outfit }; }
+
+  /** 'muscles' (the anatomical figure) or 'mannequin' (white figure in tennis clothes). */
+  async setBodyStyle(style) {
+    const next = style === 'mannequin' ? 'mannequin' : 'muscles';
+    if (next === this._bodyStyle) return;
+    this._bodyStyle = next;
+    await this._initPromise;
+    await this._restyle();
+  }
+
+  /** Clothes of the mannequin: { shirt, shorts, shoes, socks, band } as hex colours; left out ones stay. */
+  setOutfit(colors = {}) {
+    for (const k of Object.keys(this._outfit)) if (colors[k]) this._outfit[k] = colors[k];
+    this._body?.setOutfit(this._outfit);
+    this._invalidate();
+  }
+
+  /** Flat test colours on the mannequin (see engine/mannequin.js). */
+  setStyleDebug(on, offset, solid) {
+    this._body?.mannequin?.setDebug(on, offset, solid);
+    this._invalidate();
+  }
+
+  async _dress(body) {
+    body.setOutfit(this._outfit);
+    try {
+      // the anatomy page is about muscles
+      await body.setStyle(this._anatomy ? 'muscles' : this._bodyStyle);
+    } catch (e) {
+      this._fail(`The mannequin could not be shown: ${e.message}`);
+    }
+  }
+
+  async _dressFault(body) {
+    body.setOutfit(FAULT_OUTFIT);
+    try {
+      await body.setStyle(this._bodyStyle);
+      body.mannequin?.setSkin(FAULT_SKIN);
+    } catch (e) {
+      this._fail(`The mannequin could not be shown: ${e.message}`);
+    }
+  }
+
+  /** Put the look in force on the figures on show. */
+  async _restyle() {
+    const body = this._body;
+    if (!body || this._disposed) return;
+    if (this._cmp) await this._dressFault(this._cmp.body);
+    await this._dress(body);
+    if (body !== this._body || this._disposed) return;
+    if (this._ar) this._ghostFigure();
+    this._moved = 2;
+    this._invalidate();
   }
 
   _emit(type, detail) {
@@ -466,6 +541,7 @@ export class StrokeViewer extends EventTarget {
         this._anatomy = null;
         this._home.rotation.y = Math.PI;
         this._body.setMuscleLoads(new Map());
+        this._restyle();
       }
       this._placeHome();
       this._props.visible = true;
@@ -692,6 +768,7 @@ export class StrokeViewer extends EventTarget {
       if (!this._anatomy) return;
       const resume = this._resume;
       this._anatomy = null;
+      this._restyle();
       this._home.rotation.y = Math.PI;
       this._placeHome();
       this._props.visible = !!this._compiled;
@@ -711,6 +788,7 @@ export class StrokeViewer extends EventTarget {
       this._home.rotation.y = 0.75 * Math.sin(this._sway);
     }
     this._anatomy = { muscles };
+    this._body?.setStyle('muscles');
     this._placeHome();
     this._props.visible = false;
     this._blob.visible = true;
@@ -854,6 +932,7 @@ export class StrokeViewer extends EventTarget {
   _leaveAR() {
     this._ar = null;
     this._coach.restore();
+    this._body?.mannequin?.setOpacity(1);
     this.container.style.background = this._containerBackground;
     this._scene.background = this._background;
     this._scene.fog = this._fog;
@@ -872,7 +951,10 @@ export class StrokeViewer extends EventTarget {
 
   _ghostFigure() {
     const ar = this._ar;
-    if (!ar.ghost) return this._coach.restore();
+    const mannequin = this._bodyStyle === 'mannequin' ? this._body?.mannequin : null;
+    this._body?.mannequin?.setOpacity(mannequin && ar.ghost ? ar.opacity : 1);
+    // the mannequin keeps its own colours (and so does the racket); only the strength applies
+    if (!ar.ghost || mannequin) return this._coach.restore();
     this._coach.style(ar);
     const roots = this._body ? [this._body.object3D] : [];
     if (ar.racket) roots.push(this._racket);

@@ -12,7 +12,7 @@ export const COMPARE_COLORS = { fault: '#46689a', right: '#a94724' };
 export function tintBody(body) {
   let tinted = null;
   body.object3D.traverse((o) => {
-    if (!o.isMesh) return;
+    if (!o.isMesh || o.userData.mannequin) return;
     if (!tinted) {
       tinted = o.material.clone();
       tinted.onBeforeCompile = (shader) => {

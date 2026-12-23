@@ -1,6 +1,7 @@
 // "My swing" mode: the 3D model of the same stroke next to the person's own video, locked to the same moment
 // around contact, plus every piece of coaching for that stroke (their measured numbers first, then how the
 // model does it). The 3D viewer and the stroke texts are loaded only when a stroke has been found.
+import { applyLook } from '../ui/outfit.js';
 import { ADVICE, METRICS, STROKE_TYPES } from './ranges.js';
 
 const VIEW = { side: 'side', behind: 'behind', front: 'front', oblique: 'court', unknown: 'court' };
@@ -50,6 +51,7 @@ export function createSideBySide({ h, fmt, onSeek, overlayHost }) {
       if (problem) { v.dispose?.(); throw new Error(problem); }
       if (dead) { v.dispose?.(); return null; }
       v.setOption?.('muscles', false);
+      applyLook(v);
       v.setTheme?.(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
       viewer = v;
       return v;

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { Rig } from './rig.js';
+import { buildMannequin } from './mannequin.js';
 
 const REST = { muscles: [172, 108, 96], bones: [228, 219, 196], connective: [208, 200, 190], shell: [192, 164, 148] };
 const HOT = [236, 62, 20];
@@ -122,6 +123,26 @@ export async function loadBody({ gender = 'male', lite = false, baseUrl = DEFAUL
   });
   const root = ordered[0];
 
+  // ---- the mannequin look, built the first time it is asked for
+  let style = 'muscles', mannequin = null, building = null, disposed = false;
+  const outfit = {};
+  const showStyle = () => {
+    const on = style === 'mannequin' && !!mannequin;
+    for (const m of meshes) m.visible = !on;
+    if (mannequin) mannequin.group.visible = on;
+  };
+  async function buildLook() {
+    const url = baseUrl + meta.variants.lite.files.glbMeshopt;
+    const source = await newLoader().loadAsync(url).catch(() => newLoader().loadAsync(url + '.wasm'));
+    const made = buildMannequin(source.scene, bones);
+    source.scene.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); o.skeleton?.dispose(); });
+    if (disposed) return made.dispose();
+    mannequin = made;
+    mannequin.setOutfit(outfit);
+    mannequin.group.visible = false;
+    gltf.scene.add(mannequin.group);
+  }
+
   return {
     object3D: gltf.scene,
     meta,
@@ -132,10 +153,27 @@ export async function loadBody({ gender = 'male', lite = false, baseUrl = DEFAUL
       for (let i = 0; i < ordered.length; i++) ordered[i].quaternion.copy(frame.quats[i]);
       root.position.copy(frame.rootPos);
     },
+    /** 'muscles' | 'mannequin'. Resolves when the look is on show. */
+    async setStyle(next) {
+      style = next === 'mannequin' ? 'mannequin' : 'muscles';
+      if (style === 'mannequin' && !mannequin) {
+        building ??= buildLook().catch((e) => { building = null; throw e; });
+        await building;
+      }
+      showStyle();
+    },
+    setOutfit(colors) {
+      Object.assign(outfit, colors);
+      mannequin?.setOutfit(outfit);
+    },
+    /** The mannequin parts, once built (null before). */
+    get mannequin() { return mannequin; },
     setXray(on) {
       for (const m of meshes) m.material = on ? xray : material;
     },
     dispose() {
+      disposed = true;
+      mannequin?.dispose();
       for (const m of meshes) m.geometry.dispose();
       material.dispose();
       xray.dispose();

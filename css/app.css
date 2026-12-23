@@ -409,3 +409,13 @@ body[data-section="strokes"] .layout.tuning > #panel { display: none; }
   .tune-status { position: sticky; top: calc(var(--top) + max(var(--vh3d), 230px) + var(--transport-h, 120px)); z-index: 3; background: var(--paper); padding: 2px 0; }
   .tune-reads { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* look of the figure: outfit swatches of the mannequin */
+.swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.swatches[hidden] { display: none; }
+.swatch { width: 28px; height: 28px; padding: 0; border: 2px solid var(--line); border-radius: 50%; background: linear-gradient(var(--shirt) 0 55%, var(--shorts) 55% 100%); cursor: pointer; }
+.swatch[aria-pressed="true"] { border-color: var(--ink); box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--clay); }
+.viewport .options .swatch { pointer-events: auto; }
+.anatomy .options .swatches, .anatomy .options .body-choice { display: none; }
+.body-choice { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.body-choice > span { font-size: .78rem; padding: 0 6px; border-radius: 99px; background: color-mix(in srgb, var(--card) 88%, transparent); }

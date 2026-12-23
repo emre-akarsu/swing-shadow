@@ -6,7 +6,7 @@ Swing Atlas uses a few third-party works, listed below. Everything else (code, m
 
 > human-muscle-rig © 2026 Robin Neubauer, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Adapted from BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International (https://dbarchive.biosciencedbc.jp/en/bodyparts3d/).
 
-Files in `assets/body/`, unmodified. Full notice: `assets/body/human-muscle-rig.NOTICE.md`.
+Files in `assets/body/`, unmodified. For the "Mannequin" look the app changes the mesh as it loads it (smoothing, rounder neck, softened skin weights) and draws clothes over it; this is our adaptation, not the author's. Full notice: `assets/body/human-muscle-rig.NOTICE.md`.
 The posing and palette code in `src/engine/` is ported from that project's viewer (MIT, © 2026 Robin Neubauer);
 its licence text is in `assets/body/human-muscle-rig.CODE-LICENSE-MIT.txt`.
 

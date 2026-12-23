@@ -2,6 +2,7 @@
 import { h, clear, put, clamp, store, pretty } from './dom.js';
 import { createTelemetry } from './telemetry.js';
 import { createTune } from './tune.js';
+import { getLook, setLook, onLook, applyLook, outfitPicker } from './outfit.js';
 
 export const VIEWS = ['threequarter', 'court', 'side', 'behind', 'front', 'top', 'contact', 'wrist'];
 export const DEFAULT_VIEW = 'threequarter';
@@ -46,8 +47,23 @@ export function createStage(root) {
   const genderBtn = tog('gender', '', state.gender === 'female', () => setGender(state.gender === 'male' ? 'female' : 'male'));
   let tune = null; // the "Tune stroke" panel (ui/tune.js)
   const tuneBtn = tog('tune', 'Tune stroke', false, () => tune?.toggle());
+  const bodyBtns = [['muscles', 'Muscles'], ['mannequin', 'Mannequin']].map(([v, label]) =>
+    h('button', { type: 'button', class: 'toggle', 'data-body': v, 'aria-pressed': 'false', onclick: () => setLook({ style: v }) }, label));
+  const bodyChoice = h('div', { class: 'body-choice', role: 'group', 'aria-label': 'Body' }, h('span', {}, 'Body'), bodyBtns);
+  const outfits = outfitPicker();
+  const musclesFlag = flag('muscles', 'Muscle load'); // lights up the working muscles, so only on the muscle figure
   const options = h('div', { class: 'options', role: 'group', 'aria-label': 'Display options' },
-    flag('trail', 'Racket path'), flag('ball', 'Ball'), flag('muscles', 'Muscles'), flag('ghostContact', 'Contact ghost'), handBtn, genderBtn, tuneBtn);
+    flag('trail', 'Racket path'), flag('ball', 'Ball'), musclesFlag, flag('ghostContact', 'Contact ghost'), handBtn, genderBtn, tuneBtn,
+    bodyChoice, outfits.el);
+  function paintLook(look = getLook()) {
+    for (const b of bodyBtns) b.setAttribute('aria-pressed', String(b.dataset.body === look.style));
+    musclesFlag.hidden = outfits.el.hidden = false;
+    outfits.el.hidden = look.style !== 'mannequin';
+    musclesFlag.hidden = look.style === 'mannequin';
+    outfits.repaint(look);
+  }
+  paintLook();
+  onLook((look) => { paintLook(look); applyLook(viewer, look)?.then(fitInsets); });
 
   const playBtn = h('button', { type: 'button', class: 'btn primary play', 'aria-label': 'Play', onclick: () => toggle() }, '▶');
   const back = h('button', { type: 'button', class: 'btn icon', 'aria-label': 'One frame back', onclick: () => step(-1) }, '‹');
@@ -100,6 +116,7 @@ export function createStage(root) {
       const v = new Cls(mount);
       v.addEventListener('error', (e) => { lastError = e.detail?.message ?? e.message ?? 'unknown error'; });
       lastError = null;
+      applyLook(v);
       await v.init({ gender: state.gender, lite: matchMedia('(max-width: 760px)').matches });
       if (lastError) { v.dispose?.(); throw new Error(lastError); } // the viewer reports, rather than throws, start-up failures
       return v;
@@ -119,6 +136,7 @@ export function createStage(root) {
       v.addEventListener('phase', () => { if (!sampling) refresh(v.time, true); });
       v.setTheme?.(document.documentElement.dataset.theme);
       v.setHand?.(state.hand);
+      applyLook(v); // in case it was changed while the figure loaded
       queueMicrotask(fitInsets);
       for (const [k, on] of Object.entries(state.opts)) v.setOption?.(k, on);
       return v;

@@ -1,6 +1,7 @@
 // "Shadow coach": the live camera picture with a see-through 3D coach on top, playing a routine set by
 // set so you can swing along. The camera picture stays on the device; nothing is recorded or uploaded.
 import { h, put, clamp, pretty, loadData, store } from './dom.js';
+import { getLook, setLook, onLook, applyLook, outfitPicker } from './outfit.js';
 import { STROKES, loadStroke, loadMotion, strokeInfo } from '../data/strokes/index.js';
 import { createDemo, loadDemoStyles } from './demo.js';
 
@@ -158,7 +159,17 @@ export async function shadow(ctx, id) {
   const [opacityRow] = range('opacity', 'Coach strength', 0.15, 1, 0.05, prefs.opacity, (v) => { prefs.opacity = v; save(); applyAR(); });
   const handBtn = button('toggle', 'Left-handed', () => { prefs.hand = prefs.hand === 'left' ? 'right' : 'left'; save(); viewer?.setHand(prefs.hand); ensureCoach(); paintSettings(); }, { 'data-toggle': 'hand' });
   const speechBtn = button('toggle', 'Spoken cues', () => { prefs.speech = !prefs.speech; save(); paintSettings(); if (prefs.speech) say(run.def?.cue ?? 'Spoken cues on.'); else hush(); }, { 'data-toggle': 'speech' });
-  const partsBtn = button('toggle', 'Body-part colours', () => { prefs.parts = !prefs.parts; save(); applyAR(); applyAnchor(); paintSettings(); }, { 'data-toggle': 'parts' });
+  // how the coach looks: coloured body parts, the mannequin (shared with the stroke lab), or a one-colour shadow
+  const chooseLook = (kind) => {
+    if (kind !== 'mannequin') { prefs.parts = kind === 'parts'; save(); }
+    setLook({ style: kind === 'mannequin' ? 'mannequin' : 'muscles' });
+  };
+  const lookKind = () => (getLook().style === 'mannequin' ? 'mannequin' : prefs.parts ? 'parts' : 'plain');
+  // pressing "Colour parts" again switches the colours off, as the old toggle did
+  const partsBtn = button('toggle', 'Colour parts', () => chooseLook(lookKind() === 'parts' ? 'plain' : 'parts'), { 'data-toggle': 'parts' });
+  const mannequinBtn = button('toggle', 'Mannequin', () => chooseLook('mannequin'), { 'data-look': 'mannequin' });
+  const plainBtn = button('toggle', 'Plain shadow', () => chooseLook('plain'), { 'data-look': 'plain' });
+  const outfits = outfitPicker();
   const coachBtns = COACH.map(([v, t, about]) => button('sh-choice', [h('strong', {}, t), h('span', {}, about)], () => setCoach(v), { 'data-coach': v }));
   const rateLine = h('p', { class: 'muted sh-rate' });
   const demoBtn = button('toggle', 'Show the ideal swing first', () => { prefs.demo = !prefs.demo; save(); paintSettings(); }, { 'data-toggle': 'demo' });
@@ -174,7 +185,9 @@ export async function shadow(ctx, id) {
     h('h3', {}, 'Which way the coach faces'), h('div', { class: 'chiprow' }, facingBtns),
     sizeRow, opacityRow,
     h('div', { class: 'chiprow' }, demoBtn),
-    h('div', { class: 'chiprow' }, partsBtn, handBtn, 'speechSynthesis' in window ? speechBtn : null),
+    h('div', { class: 'chiprow' }, handBtn, 'speechSynthesis' in window ? speechBtn : null),
+    h('h3', {}, 'How the coach looks'), h('div', { class: 'chiprow', role: 'group', 'aria-label': 'How the coach looks' }, partsBtn, mannequinBtn, plainBtn),
+    outfits.el,
     legend,
     h('p', { class: 'sh-privacy' }, 'The camera picture stays on your device. Nothing is recorded or uploaded.'),
     h('p', { class: 'muted' }, 'You can also lay the shadow coach over a video you already filmed, in ', h('a', { href: '#/analyse' }, 'My swing'), '.'));
@@ -763,8 +776,13 @@ export async function shadow(ctx, id) {
     for (const b of modeBtns) b.setAttribute('aria-pressed', String(b.dataset.mode === prefs.mode));
     for (const b of facingBtns) b.setAttribute('aria-pressed', String(b.dataset.facing === String(prefs.facing)));
     handBtn.setAttribute('aria-pressed', String(prefs.hand === 'left'));
-    partsBtn.setAttribute('aria-pressed', String(prefs.parts));
-    legend.hidden = !prefs.parts;
+    const look = lookKind();
+    partsBtn.setAttribute('aria-pressed', String(look === 'parts'));
+    mannequinBtn.setAttribute('aria-pressed', String(look === 'mannequin'));
+    plainBtn.setAttribute('aria-pressed', String(look === 'plain'));
+    outfits.el.hidden = look !== 'mannequin';
+    outfits.repaint();
+    legend.hidden = look !== 'parts';
     speechBtn.setAttribute('aria-pressed', String(prefs.speech));
     demoBtn.setAttribute('aria-pressed', String(prefs.demo));
     modeHelp.textContent = prefs.mode === 'onme'
@@ -1254,10 +1272,12 @@ export async function shadow(ctx, id) {
       made.addEventListener('phase', (e) => paintCaption(e.detail.phase));
       made.addEventListener('error', (e) => showNote(e.detail.message, 0));
       made.setHand(prefs.hand);
+      applyLook(made);
       await made.init({ lite: phone });
       if (!alive) return;
       made.setOption('trail', false);
       made.setOption('ball', false);
+      applyLook(made);
       applyAR();
       applyAnchor();
     } catch (e) {
@@ -1268,8 +1288,9 @@ export async function shadow(ctx, id) {
 
   const watcher = new ResizeObserver(() => { if (alive && stageEl.clientWidth) { tracked = shown = null; applyAnchor(); placeCoaching(); drawPose(); } });
   watcher.observe(stageEl);
+  const offLook = onLook((look) => { applyLook(viewer, look); applyAR(); applyAnchor(); paintSettings(); });
   const release = cleanup;
-  cleanup = () => { watcher.disconnect(); release(); };
+  cleanup = () => { watcher.disconnect(); offLook(); release(); };
 
   setSource('starting');
   paintSettings();
