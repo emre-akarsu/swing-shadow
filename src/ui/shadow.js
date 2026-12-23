@@ -1,0 +1,724 @@
+// "Shadow coach": the live camera picture with a see-through 3D coach on top, playing a routine set by
+// set so you can swing along. The camera picture stays on the device; nothing is recorded or uploaded.
+import { h, put, clamp, pretty, loadData, store } from './dom.js';
+import { STROKES, loadStroke, loadMotion, strokeInfo } from '../data/strokes/index.js';
+
+const SPEEDS = [0.25, 0.5, 0.75, 1];
+const FACINGS = [['auto', 'Auto'], [180, 'Facing away'], [-90, 'Side-on left'], [90, 'Side-on right'], [0, 'Facing me']];
+const FOOTWORK_IDS = ['ready_position', 'split_step', 'unit_turn', 'recovery_steps', 'approach_and_volley', 'chasing_a_lob'];
+const KINDS = [['stroke', 'Strokes'], ['footwork', 'Footwork'], ['drill', 'Drills']];
+const ANKLE_HEIGHT = 0.045; // the ankle joint sits about this share of body height above the floor
+
+function loadStyles() {
+  const href = new URL('./shadow.css', import.meta.url).href;
+  if ([...document.querySelectorAll('link[rel=stylesheet]')].some((l) => l.href === href)) return Promise.resolve();
+  return new Promise((resolve) => {
+    const link = h('link', { rel: 'stylesheet', href });
+    link.onload = link.onerror = () => resolve();
+    document.head.append(link);
+  });
+}
+
+function fallbackRoutines() {
+  const make = (id, motion, title, kind, summary) => ({
+    id, title, kind, summary, focus: [],
+    sets: [{ motion, reps: 5, speed: 0.5, cue: 'Half speed. Copy the shape.' }, { motion, reps: 5, speed: 1, cue: 'Full speed. Stay loose.' }],
+  });
+  return [
+    ...STROKES.map((s) => make(s.id, s.id, s.name, 'stroke', 'Five swings at half speed, then five at full speed.')),
+    ...FOOTWORK_IDS.map((id) => make(`fw_${id}`, `fw_${id}`, pretty(id), 'footwork', 'Five at half speed, then five at full speed.')),
+  ];
+}
+
+async function loadRoutines() {
+  const data = await loadData('shadow');
+  const ok = (Array.isArray(data) ? data : []).filter((r) => r?.id && Array.isArray(r.sets) && r.sets.length && r.sets.every((s) => s?.motion));
+  return ok.length ? ok : fallbackRoutines();
+}
+
+const setName = (motion) => strokeInfo(motion)?.name ?? pretty(motion);
+
+export async function shadow(ctx, id) {
+  ctx.layout('one');
+  let alive = true;
+  let cleanup = () => {};
+  ctx.onLeave(() => { alive = false; cleanup(); });
+  await loadStyles();
+  const [routines, footwork] = await Promise.all([loadRoutines(), loadData('footwork')]);
+  if (!alive || !ctx.alive()) return;
+
+  const phone = matchMedia('(max-width: 760px), (pointer: coarse)').matches;
+  const saved = store.get('shadow', {});
+  const prefs = {
+    camera: saved.camera === 'environment' ? 'environment' : 'user',
+    mode: saved.mode === 'onme' ? 'onme' : 'beside',
+    facing: FACINGS.some(([v]) => v === saved.facing) ? saved.facing : 'auto',
+    opacity: Number.isFinite(saved.opacity) ? clamp(saved.opacity, 0.15, 0.95) : 0.55,
+    hand: saved.hand === 'left' ? 'left' : 'right',
+    speech: saved.speech === true,
+    spot: saved.spot && Number.isFinite(saved.spot.x + saved.spot.y + saved.spot.height) ? saved.spot : null,
+    routine: saved.routine,
+  };
+  const save = () => store.set('shadow', prefs);
+
+  // ---------------------------------------------------------------- structure
+  const button = (cls, label, onclick, attrs) => h('button', { type: 'button', class: cls, onclick, ...attrs }, label);
+  const video = h('video', { class: 'sh-video', playsinline: true, muted: true, autoplay: true, 'aria-label': 'Your camera picture' });
+  video.muted = true;
+  const coachHost = h('div', { class: 'sh-coach' });
+  const touch = h('div', { class: 'sh-touch', 'aria-hidden': 'true' });
+  const title = h('span', { class: 'sh-title' });
+  const setCount = h('span', { class: 'sh-set' });
+  const repCount = h('strong', { class: 'sh-rep', 'aria-live': 'polite' });
+  const speedNote = h('span', { class: 'sh-speednote' });
+  const banner = h('div', { class: 'sh-banner', hidden: true });
+  const note = h('div', { class: 'sh-note', role: 'status', hidden: true });
+  const capPhase = h('span', { class: 'sh-phase' });
+  const capCue = h('strong', { class: 'sh-cue' });
+  const capText = h('span', { class: 'sh-text' });
+  const caption = h('button', { type: 'button', class: 'sh-caption', 'aria-expanded': 'false', title: 'Show the whole coaching note' }, capPhase, capCue, capText);
+  const message = h('div', { class: 'sh-message', hidden: true });
+  const flip = button('sh-pill sh-flip', 'Switch camera', () => switchCamera());
+  const routineBtn = button('sh-pill sh-pick', 'Routines', () => openSheet(picker), { 'aria-haspopup': 'true' });
+  const stageEl = h('div', { class: 'sh-stage' }, video, coachHost, touch,
+    h('div', { class: 'sh-top' }, h('div', { class: 'sh-count' }, title, repCount, setCount, speedNote), h('div', { class: 'sh-tools' }, routineBtn, flip)),
+    banner, h('div', { class: 'sh-lower' }, note, caption), message);
+
+  const playBtn = button('btn primary sh-play', 'Pause', () => togglePlay());
+  const speedBtns = SPEEDS.map((v) => button('seg', `${v}×`, () => setSpeed(v), { 'data-speed': v, 'aria-pressed': 'false' }));
+  const bar = h('div', { class: 'sh-bar' },
+    h('div', { class: 'sh-transport' },
+      button('btn', '‹ Set', () => goSet(run.set - 1), { 'data-act': 'prev', 'aria-label': 'Previous set' }),
+      playBtn,
+      button('btn', 'Set ›', () => goSet(run.set + 1), { 'data-act': 'next', 'aria-label': 'Next set' }),
+      button('btn', 'Restart', () => goSet(0, true), { 'data-act': 'restart' })),
+    h('div', { class: 'speeds', role: 'group', 'aria-label': 'Speed' }, speedBtns),
+    button('btn sh-settings-btn', 'Coach settings', () => openSheet(settings), { 'aria-haspopup': 'true' }));
+
+  // settings sheet
+  const modeBtns = [['beside', 'Beside me'], ['onme', 'On me']].map(([v, t]) => button('chip', t, () => setMode(v), { 'data-mode': v }));
+  const facingBtns = FACINGS.map(([v, t]) => button('chip', t, () => { prefs.facing = v; save(); paintSettings(); applyAnchor(); }, { 'data-facing': v }));
+  const range = (name, label, min, max, step, value, oninput) => {
+    const input = h('input', { type: 'range', min, max, step, value, 'data-range': name, oninput: (e) => oninput(Number(e.target.value)) });
+    return [h('label', { class: 'sh-range' }, h('span', {}, label), input), input];
+  };
+  const [sizeRow, sizeInput] = range('size', 'Coach size', 0.25, 1.2, 0.01, 0.65, (v) => { spot().height = v; save(); applyAnchor(); });
+  const [opacityRow] = range('opacity', 'Coach see-through', 0.15, 0.95, 0.05, prefs.opacity, (v) => { prefs.opacity = v; save(); applyAR(); });
+  const handBtn = button('toggle', 'Left-handed', () => { prefs.hand = prefs.hand === 'left' ? 'right' : 'left'; save(); viewer?.setHand(prefs.hand); paintSettings(); }, { 'data-toggle': 'hand' });
+  const speechBtn = button('toggle', 'Spoken cues', () => { prefs.speech = !prefs.speech; save(); paintSettings(); if (prefs.speech) say(run.def?.cue ?? 'Spoken cues on.'); else hush(); }, { 'data-toggle': 'speech' });
+  const modeHelp = h('p', { class: 'muted' });
+  const sheetHead = (text, el) => h('div', { class: 'sh-sheet-head' }, h('h2', {}, text), button('btn small sh-close', 'Close', () => closeSheet(el)));
+  const settings = h('div', { class: 'sh-sheet sh-settings', role: 'dialog', 'aria-label': 'Coach settings', hidden: true });
+  put(settings, sheetHead('Coach settings', settings),
+    h('h3', {}, 'Where the coach stands'), h('div', { class: 'chiprow' }, modeBtns), modeHelp,
+    h('h3', {}, 'Which way the coach faces'), h('div', { class: 'chiprow' }, facingBtns),
+    sizeRow, opacityRow,
+    h('div', { class: 'chiprow' }, handBtn, 'speechSynthesis' in window ? speechBtn : null),
+    h('p', { class: 'sh-privacy' }, 'The camera picture stays on your device. Nothing is recorded or uploaded.'),
+    h('p', { class: 'muted' }, 'You can also lay the shadow coach over a video you already filmed, in ', h('a', { href: '#/analyse' }, 'Analyse video'), '.'));
+
+  // routine picker
+  const routineList = h('div', { class: 'sh-list' });
+  const picker = h('aside', { class: 'sh-sheet sh-picker', 'aria-label': 'Routines' });
+  put(picker, sheetHead('Shadow coach', picker),
+    h('p', { class: 'muted' }, 'Pick a routine, stand where your feet show, and swing with the coach. Leave room around you.'),
+    h('p', { class: 'sh-privacy' }, 'The camera picture stays on your device. Nothing is recorded or uploaded.'),
+    routineList);
+  for (const [kind, label] of KINDS) {
+    const items = routines.filter((r) => (KINDS.some(([k]) => k === r.kind) ? r.kind : 'drill') === kind);
+    if (!items.length) continue;
+    routineList.append(h('h3', {}, label), ...items.map((r) => h('button', {
+      type: 'button', class: 'sh-routine', 'data-routine': r.id, 'data-kind': kind,
+      onclick: () => { closeSheet(picker); choose(r, true); },
+    }, h('strong', {}, r.title), r.summary ? h('span', {}, r.summary) : null)));
+  }
+
+  const root = h('div', { class: 'sh', 'data-source': 'starting' }, picker, h('div', { class: 'sh-main' }, stageEl, bar), settings);
+  put(ctx.panel, root);
+
+  function openSheet(el) {
+    for (const s of [picker, settings]) if (s !== el) closeSheet(s);
+    el.hidden = false;
+    el.classList.add('open');
+    el.querySelector('.sh-close').focus({ preventScroll: true });
+  }
+  function closeSheet(el) {
+    el.classList.remove('open');
+    if (el === settings) el.hidden = true;
+  }
+  const onKey = (e) => { if (e.key === 'Escape') { closeSheet(picker); closeSheet(settings); } };
+  window.addEventListener('keydown', onKey);
+
+  let noteTimer = 0;
+  function showNote(text, ms = 7000) {
+    clearTimeout(noteTimer);
+    note.textContent = text;
+    note.hidden = !text;
+    if (text && ms) noteTimer = setTimeout(() => { note.hidden = true; }, ms);
+  }
+
+  // ---------------------------------------------------------------- speech
+  function say(text) {
+    if (!prefs.speech || !text || !('speechSynthesis' in window)) return;
+    speechSynthesis.cancel();
+    speechSynthesis.speak(new SpeechSynthesisUtterance(text));
+  }
+  function hush() { if ('speechSynthesis' in window) speechSynthesis.cancel(); }
+
+  // ---------------------------------------------------------------- coach placement
+  let viewer = null, stream = null, mirrored = true, source = 'starting';
+  let tracked = null, shown = null, anchorRaf = 0, lastAnchor = null, poseFacing = null;
+
+  // the fixed spot is kept separately for tall and wide pictures
+  const shapeOf = () => (stageEl.clientHeight > stageEl.clientWidth ? 'tall' : 'wide');
+  function spot() {
+    const shape = shapeOf();
+    if (!prefs.spot || prefs.spot.shape !== shape) {
+      prefs.spot = shape === 'tall' ? { shape, x: 0.66, y: 0.7, height: 0.46 } : { shape, x: 0.68, y: 0.76, height: 0.58 };
+      if (source === 'practice') prefs.spot.x = 0.5;
+    }
+    return prefs.spot;
+  }
+  const autoFacing = () => (source === 'camera' && mirrored ? 0 : 180);
+  function facing() {
+    if (prefs.facing !== 'auto') return prefs.facing;
+    return prefs.mode === 'onme' && poseFacing !== null ? poseFacing : autoFacing();
+  }
+  function applyAnchor() {
+    const fixed = spot();
+    const at = prefs.mode === 'onme' && shown ? shown : fixed;
+    lastAnchor = { x: at.x, y: at.y, height: at.height, facing: facing(), elevation: 4, mirror: source === 'camera' && mirrored };
+    sizeInput.value = fixed.height;
+    viewer?.setARAnchor?.(lastAnchor);
+  }
+  function applyAR() {
+    viewer?.setAR?.({ ghost: true, opacity: prefs.opacity, color: '#39d0ff', racket: true, ball: false, trail: false });
+  }
+  function glide(now, last) {
+    anchorRaf = 0;
+    if (!alive || prefs.mode !== 'onme' || !tracked) return;
+    const k = 1 - Math.exp(-clamp((now - last) / 1000, 0, 0.2) * 9);
+    shown ??= { ...spot() };
+    let moved = 0;
+    for (const key of ['x', 'y', 'height']) {
+      const d = (tracked[key] - shown[key]) * k;
+      shown[key] += d;
+      moved = Math.max(moved, Math.abs(d));
+    }
+    if (moved > 0.0005) applyAnchor();
+    if (Math.abs(tracked.x - shown.x) + Math.abs(tracked.y - shown.y) + Math.abs(tracked.height - shown.height) > 0.002) {
+      anchorRaf = requestAnimationFrame((n) => glide(n, now));
+    }
+  }
+
+  // drag to move, pinch or wheel to resize
+  const pointers = new Map();
+  let pinch = 0;
+  const span = () => { const [a, b] = [...pointers.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  touch.addEventListener('pointerdown', (e) => {
+    touch.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size === 2) pinch = span();
+    if (prefs.mode === 'onme') showNote('“On me” follows your body. Switch to “Beside me” to move the coach.', 4000);
+  });
+  const resize = (factor) => { const s = spot(); s.height = clamp(s.height * factor, 0.25, 1.2); applyAnchor(); };
+  touch.addEventListener('pointermove', (e) => {
+    const p = pointers.get(e.pointerId);
+    if (!p || prefs.mode === 'onme') return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p.x = e.clientX; p.y = e.clientY;
+    if (pointers.size === 1) {
+      const s = spot();
+      s.x = clamp(s.x + dx / stageEl.clientWidth, 0.04, 0.96);
+      s.y = clamp(s.y + dy / stageEl.clientHeight, 0.2, 1.1);
+      applyAnchor();
+    } else if (pointers.size === 2 && pinch > 0) {
+      const next = span();
+      if (next > 0) { resize(next / pinch); pinch = next; }
+    }
+  });
+  for (const type of ['pointerup', 'pointercancel']) touch.addEventListener(type, (e) => { pointers.delete(e.pointerId); pinch = 0; save(); });
+  touch.addEventListener('wheel', (e) => {
+    if (prefs.mode === 'onme') return;
+    e.preventDefault();
+    resize(Math.exp(-e.deltaY * 0.001));
+    save();
+  }, { passive: false });
+
+  // ---------------------------------------------------------------- "On me": pose tracking
+  let pose = null, poseTimer = 0, poseRun = 0, seen = 0, lost = 0;
+
+  async function startTracking() {
+    const mine = ++poseRun;
+    clearTimeout(poseTimer);
+    if (prefs.mode !== 'onme' || source !== 'camera') return;
+    showNote('Finding you…', 0);
+    try {
+      if (!pose) {
+        const { loadModel } = await import('../analyse/pose.js');
+        const made = await loadModel(phone ? 'lite' : 'full');
+        if (!alive || pose) { made.landmarker.close(); if (!alive) return; } else pose = made.landmarker;
+      }
+    } catch (e) {
+      console.warn('Body tracking is not available:', e);
+      if (alive && mine === poseRun) fallBackToBeside('Body tracking could not start on this device, so the coach stands beside you.');
+      return;
+    }
+    if (mine !== poseRun || !alive) return;
+    let stamp = performance.now(), lastTime = -1, failures = 0;
+    const tick = () => {
+      if (!alive || mine !== poseRun) return;
+      let wait = 90;
+      if (!document.hidden && video.readyState >= 2 && video.currentTime !== lastTime) {
+        lastTime = video.currentTime;
+        const began = performance.now();
+        try {
+          stamp = Math.max(stamp + 1, began);
+          const result = pose.detectForVideo(video, stamp);
+          readPose(result.landmarks?.[0], result.worldLandmarks?.[0]);
+          failures = 0;
+        } catch (e) {
+          console.warn('Body tracking failed on a frame:', e);
+          if (++failures > 3) { fallBackToBeside('Body tracking stopped working, so the coach stands beside you.'); return; }
+        }
+        wait = Math.max(wait, (performance.now() - began) * 2); // leave time for drawing the coach
+      }
+      poseTimer = setTimeout(tick, wait);
+    };
+    tick();
+  }
+  function stopTracking() {
+    poseRun++;
+    clearTimeout(poseTimer);
+    cancelAnimationFrame(anchorRaf);
+    anchorRaf = 0;
+    tracked = shown = null;
+    poseFacing = null;
+    seen = lost = 0;
+  }
+  function fallBackToBeside(why) {
+    stopTracking();
+    prefs.mode = 'beside'; // not saved: try again next time
+    paintSettings();
+    applyAnchor();
+    showNote(why);
+  }
+
+  /** Home point and standing height of the person, in picture coordinates of the stage. */
+  function readPose(lm, wl) {
+    const vw = video.videoWidth, vh = video.videoHeight, W = stageEl.clientWidth, H = stageEl.clientHeight;
+    const vis = (i) => (lm?.[i] ? lm[i].visibility ?? 1 : 0);
+    const bodySeen = lm && vis(11) + vis(12) > 1 && vis(23) + vis(24) > 1;
+    const feetSeen = bodySeen && vis(27) > 0.45 && vis(28) > 0.45 && lm[27].y < 1.03 && lm[28].y < 1.03;
+    if (!feetSeen) {
+      if (++lost === 8) showNote(bodySeen ? 'Step back until your feet are in the picture.' : 'No one found yet. Stand where your whole body shows.', 0);
+      return;
+    }
+    lost = 0;
+    const pt = (i) => ({ x: lm[i].x * vw, y: lm[i].y * vh });
+    const mid = (a, b) => ({ x: (pt(a).x + pt(b).x) / 2, y: (pt(a).y + pt(b).y) / 2 });
+    const len = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+    const ankles = mid(27, 28);
+    // limb lengths hold up when the knees bend; nose to ankle holds up when the person leans toward the camera
+    const limbs = len(mid(11, 12), mid(23, 24)) + (len(pt(23), pt(25)) + len(pt(24), pt(26)) + len(pt(25), pt(27)) + len(pt(26), pt(28))) / 2;
+    const tall = Math.max(limbs / 0.77, vis(0) > 0.5 ? (ankles.y - pt(0).y) / 0.89 : 0);
+    if (!(tall > 0)) return;
+    // the video covers the stage, cropped about its centre
+    const k = Math.max(W / vw, H / vh);
+    let x = (ankles.x * k - (vw * k - W) / 2) / W;
+    if (mirrored) x = 1 - x;
+    const y = ((ankles.y + ANKLE_HEIGHT * tall) * k - (vh * k - H) / 2) / H;
+    const height = (tall * k) / H;
+    if (tracked) {
+      tracked.x += (x - tracked.x) * 0.55;
+      tracked.y += (y - tracked.y) * 0.55;
+      tracked.height += (height - tracked.height) * (height > tracked.height ? 0.35 : 0.1);
+    } else tracked = { x, y, height };
+
+    if (wl) {
+      // same idea as facingDeg in analyse/analysis.js: 0 toward the camera, +90 toward the right of the raw picture
+      const lx = wl[11].x - wl[12].x, lz = wl[11].z - wl[12].z;
+      let angle = (Math.atan2(lz, lx) * 180) / Math.PI;
+      if (mirrored) angle = -angle;
+      const away = (a) => Math.abs(((angle - a + 540) % 360) - 180);
+      const nearest = [0, 90, 180, -90].reduce((best, a) => (away(a) < away(best) ? a : best), 0);
+      // change only when clearly past the half-way line
+      if (poseFacing === null || (nearest !== poseFacing && away(poseFacing) > 60)) { poseFacing = nearest; applyAnchor(); }
+    }
+    if (++seen === 1 || !note.hidden) showNote('');
+    if (!anchorRaf) anchorRaf = requestAnimationFrame((n) => glide(n, n - 33));
+  }
+
+  function setMode(mode) {
+    if (mode === 'onme' && source !== 'camera') { showNote('“On me” needs the camera.'); return; }
+    prefs.mode = mode;
+    save();
+    stopTracking();
+    showNote('');
+    paintSettings();
+    applyAnchor();
+    startTracking();
+  }
+
+  function paintSettings() {
+    for (const b of modeBtns) b.setAttribute('aria-pressed', String(b.dataset.mode === prefs.mode));
+    for (const b of facingBtns) b.setAttribute('aria-pressed', String(b.dataset.facing === String(prefs.facing)));
+    handBtn.setAttribute('aria-pressed', String(prefs.hand === 'left'));
+    speechBtn.setAttribute('aria-pressed', String(prefs.speech));
+    modeHelp.textContent = prefs.mode === 'onme'
+      ? 'The coach follows your feet and takes your height, so the shadow sits on you. Keep your whole body in the picture.'
+      : 'Drag on the picture to move the coach. Pinch, scroll or use the slider to resize.';
+    sizeRow.hidden = prefs.mode === 'onme';
+  }
+
+  // ---------------------------------------------------------------- camera
+  let cameraSeq = 0;
+  const stopCamera = () => {
+    for (const t of stream?.getTracks() ?? []) t.stop();
+    stream = null;
+    video.srcObject = null;
+    if (video.getAttribute('src')) { video.pause(); video.removeAttribute('src'); video.load(); }
+  };
+
+  function setSource(next) {
+    source = next;
+    root.dataset.source = next;
+    video.hidden = next !== 'camera';
+    flip.hidden = next !== 'camera';
+  }
+
+  async function startCamera() {
+    const seq = ++cameraSeq;
+    stopTracking();
+    stopCamera();
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      cameraProblem('This page cannot reach a camera', 'Browsers only allow the camera on a secure address (https, or localhost).');
+      return;
+    }
+    const waiting = setTimeout(() => {
+      if (alive && seq === cameraSeq) showMessage('Waiting for the camera', 'If your browser asks, allow the camera. The picture stays on your device.', false);
+    }, 1200);
+    try {
+      const got = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: prefs.camera }, width: { ideal: 1280 }, height: { ideal: 720 } } });
+      if (!alive || seq !== cameraSeq) { for (const t of got.getTracks()) t.stop(); return; }
+      stream = got;
+      const track = got.getVideoTracks()[0];
+      const reported = track.getSettings?.().facingMode;
+      mirrored = reported ? reported !== 'environment' : (prefs.camera === 'user' || !phone);
+      video.srcObject = got;
+      video.classList.toggle('mirrored', mirrored);
+      await video.play().catch(() => {});
+      if (!alive || seq !== cameraSeq) return;
+      track.addEventListener('ended', () => {
+        if (alive && seq === cameraSeq) cameraProblem('The camera stopped', 'Another app may have taken it, or access was turned off.');
+      });
+      setSource('camera');
+      message.hidden = true;
+      applyAnchor();
+      startTracking();
+      resume();
+    } catch (e) {
+      if (!alive || seq !== cameraSeq) return;
+      const framed = window.self !== window.top;
+      const why = e.name === 'NotAllowedError' || e.name === 'SecurityError'
+        ? (framed ? 'The camera is blocked inside this embedded view. Open the page in its own browser tab and allow the camera.' : 'Camera access was not allowed. You can turn it on in the site settings next to the address bar, then try again.')
+        : e.name === 'NotFoundError' || e.name === 'OverconstrainedError' ? 'No camera was found on this device.'
+          : 'The camera could not be started. Close other apps that use it and try again.';
+      cameraProblem('No camera picture', why);
+    } finally {
+      clearTimeout(waiting);
+    }
+  }
+
+  function showMessage(head, text, retry) {
+    put(message, h('h2', {}, head), h('p', {}, text),
+      h('div', { class: 'sh-actions' },
+        hasSample ? button('btn primary', 'Use the sample video', () => useSample(), { 'data-act': 'sample' }) : null,
+        button(hasSample ? 'btn' : 'btn primary', 'Practice without camera', () => practiceWithout(), { 'data-act': 'practice' }),
+        retry ? button('btn', 'Try the camera again', () => { message.hidden = true; startCamera(); }, { 'data-act': 'retry' }) : null),
+      h('p', { class: 'sh-small' }, 'You can also lay the shadow coach over a video you already filmed, in ', h('a', { href: '#/analyse' }, 'Analyse video'), '.'));
+    message.hidden = false;
+  }
+  let hasSample = false;
+  fetch(new URL('../../assets/sample/forehand.mp4', import.meta.url)).then((r) => { hasSample = r.ok; if (r.ok && !message.hidden && !message.querySelector('[data-act=sample]')) message.querySelector('.sh-actions')?.prepend(button('btn primary', 'Use the sample video', () => useSample(), { 'data-act': 'sample' })); }).catch(() => {});
+  /** A short built-in clip of a player stands in for the camera picture, so the coach can be tried anywhere. */
+  async function useSample() {
+    const seq = ++cameraSeq;
+    stopTracking();
+    stopCamera();
+    mirrored = false;
+    video.classList.remove('mirrored');
+    video.loop = true;
+    video.muted = true;
+    video.src = new URL('../../assets/sample/forehand.mp4', import.meta.url).href;
+    await video.play().catch(() => {});
+    if (!alive || seq !== cameraSeq) return;
+    setSource('camera');
+    flip.hidden = true;
+    message.hidden = true;
+    put(routineBtnNote, button('sh-pill', 'Use camera', () => { setSource('starting'); put(routineBtnNote); startCamera(); }, { 'data-act': 'camera' }));
+    applyAnchor();
+    startTracking();
+    resume();
+  }
+  function cameraProblem(head, text) {
+    stopTracking();
+    stopCamera();
+    setSource('none');
+    showMessage(head, text, true);
+    holdRun();
+  }
+  function practiceWithout() {
+    cameraSeq++;
+    stopTracking();
+    stopCamera();
+    setSource('practice');
+    if (prefs.mode === 'onme') prefs.mode = 'beside';
+    if (prefs.spot) prefs.spot.x = 0.5;
+    message.hidden = true;
+    paintSettings();
+    applyAnchor();
+    put(routineBtnNote, button('sh-pill', 'Use camera', () => { setSource('starting'); put(routineBtnNote); startCamera(); }, { 'data-act': 'camera' }));
+    resume();
+  }
+  const routineBtnNote = h('span');
+  routineBtn.after(routineBtnNote);
+
+  function switchCamera() {
+    prefs.camera = prefs.camera === 'user' ? 'environment' : 'user';
+    save();
+    startCamera();
+  }
+
+  // ---------------------------------------------------------------- routine player
+  const run = { routine: null, def: null, set: 0, reps: 0, state: 'loading', paused: false, held: false, speed: null, last: 0, content: null, seq: 0 };
+  let readyTimer = 0;
+  const repsOf = () => Math.max(1, Math.round(run.def?.reps ?? 5));
+  const speedOf = () => run.speed ?? clamp(Number(run.def?.speed) || 1, 0.1, 1);
+
+  function paintRun() {
+    const n = run.routine?.sets.length ?? 0;
+    title.textContent = run.routine?.title ?? '';
+    setCount.textContent = run.def ? `Set ${run.set + 1} of ${n} · ${setName(run.def.motion)}` : '';
+    repCount.textContent = run.state === 'done' ? 'Done' : run.def ? `Rep ${Math.min(repsOf(), run.reps + 1)} of ${repsOf()}` : '';
+    speedNote.textContent = run.def ? `Speed ${speedOf()}×` : '';
+    for (const b of speedBtns) b.setAttribute('aria-pressed', String(Number(b.dataset.speed) === speedOf()));
+    playBtn.textContent = run.state === 'done' ? 'Again' : run.paused ? 'Play' : 'Pause';
+    root.dataset.state = run.state;
+    root.dataset.set = run.set + 1;
+    root.dataset.reps = run.reps;
+    for (const b of routineList.querySelectorAll('[data-routine]')) {
+      if (b.dataset.routine === run.routine?.id) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+    }
+  }
+
+  function setSpeed(v) {
+    run.speed = v;
+    viewer?.setSpeed(speedOf());
+    paintRun();
+  }
+
+  function paintCaption(phase) {
+    const c = run.content;
+    const step = c?.steps?.find((s) => s.phase === phase);
+    const micro = (c?.micro ?? []).filter((m) => m.phase === phase);
+    const fw = footwork?.find((f) => (f.motion ?? `fw_${f.id}`) === run.def?.motion);
+    capPhase.textContent = step?.title ?? pretty(phase ?? '');
+    capCue.textContent = micro.map((m) => m.cue).filter(Boolean).join(' ') || (fw?.cues?.length ? fw.cues[run.reps % fw.cues.length] : run.def?.cue ?? '');
+    capText.textContent = step?.text ?? micro[0]?.text ?? run.def?.cue ?? '';
+  }
+  caption.addEventListener('click', () => {
+    const open = caption.getAttribute('aria-expanded') !== 'true';
+    caption.setAttribute('aria-expanded', String(open));
+    if (open && !run.paused) togglePlay();
+  });
+
+  function showBanner(head, text, extra) {
+    put(banner, h('strong', {}, head), text ? h('span', {}, text) : null, extra ?? null);
+    banner.hidden = false;
+  }
+
+  /** Stand still for a moment, then play one rep. */
+  function getReady(ms, first) {
+    clearTimeout(readyTimer);
+    run.state = 'ready';
+    if (first) {
+      const focus = run.set === 0 && run.routine.focus?.length ? h('small', {}, `Think about: ${run.routine.focus.join(' · ')}`) : null;
+      showBanner(`Get ready · ${setName(run.def.motion)}`, run.def.cue, focus);
+      caption.hidden = true; // the banner carries the cue until the first rep starts
+      say(run.def.cue);
+    } else showBanner('Get ready', `Rep ${run.reps + 1} of ${repsOf()}`);
+    paintRun();
+    if (run.paused || run.held) return;
+    readyTimer = setTimeout(() => {
+      if (!alive) return;
+      banner.hidden = true;
+      caption.hidden = false;
+      caption.setAttribute('aria-expanded', 'false');
+      run.state = 'playing';
+      run.last = 0;
+      viewer.setTime(0);
+      viewer.play();
+      paintRun();
+    }, ms);
+    // show the start pose while waiting, after a short look at the finish
+    if (!first) readyTimer2 = setTimeout(() => { if (alive && run.state === 'ready') viewer.setTime(0); }, ms * 0.45);
+  }
+  let readyTimer2 = 0;
+  const clearTimers = () => { clearTimeout(readyTimer); clearTimeout(readyTimer2); };
+
+  function onTime(t) {
+    if (run.state !== 'playing' || !viewer) return;
+    const d = viewer.duration;
+    const finished = d > 0 && (t >= d - 0.002 || t < run.last - d / 2);
+    run.last = t;
+    if (!finished) return;
+    viewer.pause();
+    run.reps++;
+    if (run.reps < repsOf()) { getReady(1300, false); return; }
+    if (run.set + 1 < run.routine.sets.length) { goSet(run.set + 1); return; }
+    run.state = 'done';
+    showBanner('Routine done', `${run.routine.title}. Shake your arm out, then go again or pick another.`,
+      h('span', { class: 'sh-actions' }, button('btn primary', 'Again', () => goSet(0, true)), button('btn', 'Pick a routine', () => openSheet(picker))));
+    say('Routine done.');
+    paintRun();
+  }
+
+  async function goSet(index, restart) {
+    if (!run.routine) return;
+    const next = clamp(index, 0, run.routine.sets.length - 1);
+    if (next !== index && !restart) return;
+    const seq = ++run.seq;
+    clearTimers();
+    viewer?.pause();
+    run.set = next;
+    run.def = run.routine.sets[next];
+    run.reps = 0;
+    run.state = 'loading';
+    if (restart) run.paused = false;
+    paintRun();
+    showBanner('Loading', setName(run.def.motion));
+    caption.hidden = true;
+    // footwork patterns have a motion file only
+    const mv = run.def.motion;
+    const mod = mv.startsWith('fw_') ? { motion: await loadMotion(mv), content: null } : await loadStroke(mv);
+    if (!alive || seq !== run.seq) return;
+    if (!mod.motion) { showBanner('This movement could not be loaded', 'Check your connection, or pick another routine.'); return; }
+    run.content = mod.content;
+    await viewerReady;
+    if (!alive || seq !== run.seq || !viewer) return;
+    await viewer.setStroke(mod);
+    if (!alive || seq !== run.seq) return;
+    viewer.pause();
+    viewer.setSpeed(speedOf());
+    viewer.setTime(0);
+    applyAR();
+    applyAnchor();
+    paintCaption(viewer.getPhases()[0]?.id);
+    getReady(2600, true);
+  }
+
+  function choose(routine, fromUser) {
+    run.routine = routine;
+    run.speed = null;
+    if (fromUser) {
+      run.paused = false;
+      prefs.routine = routine.id;
+      save();
+      history.replaceState(null, '', `#/shadow/${routine.id}`);
+    }
+    goSet(0);
+  }
+
+  function togglePlay() {
+    if (!run.routine || run.state === 'loading') return;
+    if (run.state === 'done') { goSet(0, true); return; }
+    run.paused = !run.paused;
+    if (run.paused) {
+      clearTimers();
+      viewer?.pause();
+      hush();
+    } else {
+      caption.setAttribute('aria-expanded', 'false');
+      if (run.state === 'ready') getReady(800, false);
+      else viewer?.play();
+    }
+    paintRun();
+  }
+  // the routine waits while there is no picture to practise against
+  function holdRun() {
+    run.held = true;
+    clearTimers();
+    viewer?.pause();
+  }
+  function resume() {
+    if (!run.held || !alive || source === 'none') return;
+    run.held = false;
+    if (run.paused || !run.routine) return;
+    if (run.state === 'ready') getReady(1500, run.reps === 0);
+    else if (run.state === 'playing') viewer?.play();
+  }
+
+  // ---------------------------------------------------------------- start-up
+  let wake = null;
+  const keepAwake = async () => { try { wake = await navigator.wakeLock?.request('screen'); if (!alive) wake?.release(); } catch { /* optional */ } };
+  const onVisible = () => { if (!document.hidden) keepAwake(); else hush(); };
+  document.addEventListener('visibilitychange', onVisible);
+  keepAwake();
+
+  cleanup = () => {
+    cameraSeq++;
+    run.seq++;
+    clearTimers();
+    clearTimeout(noteTimer);
+    stopTracking();
+    stopCamera();
+    hush();
+    pose?.close();
+    pose = null;
+    viewer?.dispose();
+    viewer = null;
+    wake?.release().catch(() => {});
+    window.removeEventListener('keydown', onKey);
+    document.removeEventListener('visibilitychange', onVisible);
+  };
+  // for tools/shadow-test.mjs
+  window.shadowCoach = {
+    get viewer() { return viewer; }, get stream() { return stream; }, get anchor() { return lastAnchor; },
+    get mirrored() { return mirrored; }, get tracked() { return tracked; }, get source() { return source; },
+  };
+
+  const viewerReady = (async () => {
+    try {
+      const { StrokeViewer } = await import('../scene/viewer.js');
+      if (!alive) return;
+      const made = new StrokeViewer(coachHost);
+      viewer = made;
+      made.addEventListener('time', (e) => onTime(e.detail.t));
+      made.addEventListener('phase', (e) => paintCaption(e.detail.phase));
+      made.addEventListener('error', (e) => showNote(e.detail.message, 0));
+      made.setHand(prefs.hand);
+      await made.init({ lite: phone });
+      if (!alive) return;
+      made.setOption('trail', false);
+      made.setOption('ball', false);
+      applyAR();
+      applyAnchor();
+    } catch (e) {
+      console.warn('The 3D coach could not start:', e);
+      showNote('The 3D coach could not start on this device.', 0);
+    }
+  })();
+
+  const watcher = new ResizeObserver(() => { if (alive && stageEl.clientWidth) { tracked = shown = null; applyAnchor(); } });
+  watcher.observe(stageEl);
+  const release = cleanup;
+  cleanup = () => { watcher.disconnect(); release(); };
+
+  setSource('starting');
+  paintSettings();
+  const first = routines.find((r) => r.id === id) ?? routines.find((r) => r.id === prefs.routine) ?? routines[0];
+  run.held = true; // nothing plays until there is a picture
+  choose(first, false);
+  startCamera();
+}

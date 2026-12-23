@@ -1,0 +1,207 @@
+// Forehand drop shot, continental grip, right-hander. Disguised as a drive: full unit turn and a high set,
+// then a short high-to-low path under the ball. The hand is fastest about 0.14 s BEFORE contact and is
+// braking into it (soft hands, gripR falls to 0.55); the fore supinates and the racket cradles under and
+// forward, face turning up, with the wrist kept laid back. The head stays on the contact point for 0.16 s
+// (neck keys with lookAtBall 0), then the player follows the ball in.
+import { READY, key } from './_common.js';
+
+export default {
+  id: 'drop_shot', hand: 'right', grip: 'continental', twoHanded: false,
+  home: { x: -0.8, z: 11.2 },
+  duration: 3.6, contactTime: 1.9, loop: true,
+  phases: [
+    { id: 'ready', t: 0 }, { id: 'split', t: 0.28 }, { id: 'turn', t: 0.55 }, { id: 'load', t: 1.15 },
+    { id: 'swing', t: 1.6 }, { id: 'contact', t: 1.89 }, { id: 'cradle', t: 1.94 }, { id: 'finish', t: 2.24 },
+    { id: 'recover', t: 2.6 },
+  ],
+  keys: [
+    key(0, READY),
+    key(0.22, READY),
+    {
+      t: 0.34,
+      pelvis: { pos: [0, 0.875, 0], yaw: 0, pitch: 8, roll: 0 },
+      footR: { pos: [-0.27, 0], yaw: -15, heel: 12, lift: 0.04 },
+      footL: { pos: [0.27, 0], yaw: 9, heel: 12, lift: 0.04 },
+    },
+    {
+      t: 0.46,
+      pelvis: { pos: [0, 0.825, 0], yaw: 0, pitch: 9, roll: 0 },
+      footR: { pos: [-0.31, 0], yaw: -18, heel: 6, lift: 0 },
+      footL: { pos: [0.31, 0], yaw: 6, heel: 6, lift: 0 },
+      angles: {
+        spine: { rotation: 0, flexion: 11, side_bend: 0 },
+      },
+    },
+    key(0.55, READY, {
+      pelvis: { pos: [-0.04, 0.83, 0.01], yaw: -10 },
+      footR: { pos: [-0.31, 0], yaw: -18, heel: 6 }, footL: { pos: [0.31, 0], yaw: 6, heel: 6 },
+      angles: { spine: { rotation: -6 } },
+    }),
+    {
+      t: 0.78,
+      footR: { pos: [-0.43, 0.05], yaw: -35, heel: 8, lift: 0.07 },
+      footL: { pos: [0.31, 0], yaw: 6, heel: 6, lift: 0 },
+    },
+    {
+      t: 1.0,
+      pelvis: { pos: [-0.18, 0.808, 0.05], yaw: -46, pitch: 7, roll: 0 },
+      footR: { pos: [-0.54, 0.1], yaw: -48, heel: 0, lift: 0 },
+      footL: { pos: [0.31, 0], yaw: -2, heel: 14, lift: 0 },
+      angles: {
+        spine: { rotation: -27, flexion: 10, side_bend: 0 },
+        upper_arm_r: { flexion: 4, abduction: -20, rotation: 20, horizontal: -13 },
+        forearm_r: { flexion: 78 }, radius_r: { supination: -104 }, hand_r: { flexion: -55, deviation: 4 },
+        upper_arm_l: { flexion: 68, abduction: 4, rotation: -20, horizontal: 0 },
+        forearm_l: { flexion: 42 }, radius_l: { supination: -90 }, hand_l: { flexion: -10, deviation: 0 },
+      },
+      gripR: 0.95, gripL: 0.3, leftOnRacket: 0,
+    },
+    {
+      t: 1.13,
+      footR: { pos: [-0.54, 0.1], yaw: -48, heel: 0, lift: 0 },
+      footL: { pos: [0.03, 0.3], yaw: -22, heel: 8, lift: 0.07 },
+    },
+    {
+      t: 1.27,
+      pelvis: { pos: [-0.3, 0.835, 0.2], yaw: -55, pitch: 6, roll: 0 },
+      footR: { pos: [-0.54, 0.1], yaw: -48, heel: 0, lift: 0 },
+      footL: { pos: [-0.23, 0.55], yaw: -28, heel: 0, lift: 0 },
+      angles: {
+        spine: { rotation: -35, flexion: 9, side_bend: 0 },
+        upper_arm_r: { flexion: 15, abduction: -9, rotation: 16, horizontal: -13 },
+        forearm_r: { flexion: 84 }, radius_r: { supination: -98 }, hand_r: { flexion: -46, deviation: 22 },
+        upper_arm_l: { flexion: 78, abduction: 12, rotation: -20, horizontal: 5 },
+        forearm_l: { flexion: 30 }, radius_l: { supination: -90 }, hand_l: { flexion: -10, deviation: 0 },
+      },
+    },
+    {
+      t: 1.45,
+      pelvis: { pos: [-0.34, 0.83, 0.29], yaw: -50, pitch: 6, roll: 0 },
+      angles: {
+        spine: { rotation: -32, flexion: 9, side_bend: 0 },
+        upper_arm_r: { flexion: 22, abduction: 9, rotation: 20, horizontal: -17 }, forearm_r: { flexion: 79 }, radius_r: { supination: -89 }, hand_r: { flexion: -35, deviation: 21 },
+        upper_arm_l: { flexion: 76, abduction: 14, rotation: -20, horizontal: 0 },
+        forearm_l: { flexion: 30 }, radius_l: { supination: -90 }, hand_l: { flexion: -10, deviation: 0 },
+      },
+      gripR: 0.9,
+    },
+    { t: 1.58, angles: { upper_arm_r: { flexion: 22, abduction: 11, rotation: 20, horizontal: -19 }, forearm_r: { flexion: 76 }, radius_r: { supination: -80 }, hand_r: { flexion: -36, deviation: 21 } } },
+    {
+      t: 1.62,
+      pelvis: { pos: [-0.36, 0.825, 0.35], yaw: -43, pitch: 6, roll: 0 },
+      footR: { pos: [-0.54, 0.1], yaw: -48, heel: 10, lift: 0 },
+      footL: { pos: [-0.23, 0.55], yaw: -28, heel: 0, lift: 0 },
+      angles: {
+        spine: { rotation: -26, flexion: 10, side_bend: 0 },
+        upper_arm_l: { flexion: 68, abduction: 18, rotation: -18, horizontal: -5 },
+        forearm_l: { flexion: 32 }, radius_l: { supination: -90 }, hand_l: { flexion: -10, deviation: 0 },
+      },
+      gripR: 0.82,
+    },
+    { t: 1.66, angles: { upper_arm_r: { flexion: 11, abduction: 5, rotation: 22, horizontal: -23 }, forearm_r: { flexion: 82 }, radius_r: { supination: -78 }, hand_r: { flexion: -36, deviation: 20 } } },
+    {
+      t: 1.74,
+      pelvis: { pos: [-0.365, 0.822, 0.39], yaw: -37, pitch: 6, roll: 0 },
+      angles: { upper_arm_r: { flexion: -2, abduction: -11, rotation: 13, horizontal: -15 }, forearm_r: { flexion: 87 }, radius_r: { supination: -85 }, hand_r: { flexion: -43, deviation: 17 }, spine: { rotation: -20, flexion: 10, side_bend: 0 } },
+      gripR: 0.72,
+    },
+    {
+      t: 1.82,
+      pelvis: { pos: [-0.37, 0.82, 0.425], yaw: -33, pitch: 6, roll: 0 },
+      angles: { upper_arm_r: { flexion: -7, abduction: -26, rotation: 0, horizontal: -4 }, forearm_r: { flexion: 77 }, radius_r: { supination: -89 }, hand_r: { flexion: -52, deviation: 15 }, spine: { rotation: -16, flexion: 11, side_bend: 0 } },
+    },
+    {
+      t: 1.9,
+      pelvis: { pos: [-0.37, 0.819, 0.452], yaw: -30, pitch: 7, roll: 0 },
+      footR: { pos: [-0.54, 0.1], yaw: -46, heel: 20, lift: 0 },
+      footL: { pos: [-0.23, 0.55], yaw: -28, heel: 0, lift: 0 },
+      angles: { neck: { rotation: -24, flexion: 29, side_bend: 0 },
+        upper_arm_r: { flexion: 3, abduction: -28, rotation: -15, horizontal: 7 }, forearm_r: { flexion: 63 }, radius_r: { supination: -85 }, hand_r: { flexion: -57, deviation: 18 },
+        spine: { rotation: -13, flexion: 11, side_bend: 0 },
+        upper_arm_l: { flexion: 28, abduction: 52, rotation: -10, horizontal: -20 },
+        forearm_l: { flexion: 28 }, radius_l: { supination: -85 }, hand_l: { flexion: -10, deviation: 0 },
+      },
+      gripR: 0.58,
+      lookAtBall: 0,
+    },
+    // cradle: under and forward, the fore supinating until the strings face the sky
+    {
+      t: 1.935,
+      pelvis: { pos: [-0.37, 0.822, 0.475], yaw: -28, pitch: 7, roll: 0 },
+      angles: { upper_arm_r: { flexion: 16, abduction: -28, rotation: -18, horizontal: 12 }, forearm_r: { flexion: 58 }, radius_r: { supination: -68 }, hand_r: { flexion: -60, deviation: 21 }, spine: { rotation: -10, flexion: 11, side_bend: 0 } },
+      gripR: 0.55,
+    },
+    {
+      t: 2.06,
+      pelvis: { pos: [-0.37, 0.828, 0.495], yaw: -26, pitch: 7, roll: 0 },
+      angles: { neck: { rotation: -32, flexion: 29, side_bend: 0 },
+        upper_arm_r: { flexion: 15, abduction: -28, rotation: -20, horizontal: 14 }, forearm_r: { flexion: 62 }, radius_r: { supination: -46 }, hand_r: { flexion: -48, deviation: 13 },
+        spine: { rotation: -8, flexion: 10, side_bend: 0 },
+      },
+      lookAtBall: 0,
+    },
+    {
+      t: 2.17,
+      pelvis: { pos: [-0.365, 0.838, 0.52], yaw: -23, pitch: 6, roll: 0 },
+      footR: { pos: [-0.54, 0.1], yaw: -44, heel: 30, lift: 0 },
+      footL: { pos: [-0.23, 0.55], yaw: -28, heel: 0, lift: 0 },
+      angles: {
+        upper_arm_r: { flexion: 11, abduction: -28, rotation: -22, horizontal: 19 }, forearm_r: { flexion: 71 }, radius_r: { supination: -44 }, hand_r: { flexion: -48, deviation: 4 },
+        spine: { rotation: -5, flexion: 9, side_bend: 0 },
+        upper_arm_l: { flexion: 24, abduction: 46, rotation: -15, horizontal: -10 },
+        forearm_l: { flexion: 40 }, radius_l: { supination: -90 }, hand_l: { flexion: -10, deviation: 0 },
+      },
+      gripR: 0.62,
+    },
+    {
+      t: 2.34,
+      pelvis: { pos: [-0.36, 0.848, 0.54], yaw: -20, pitch: 6, roll: 0 },
+      angles: {
+        upper_arm_r: { flexion: -4, abduction: -26, rotation: -28, horizontal: 23 }, forearm_r: { flexion: 85 }, radius_r: { supination: -55 }, hand_r: { flexion: -56, deviation: -6 },
+        spine: { rotation: -3, flexion: 9, side_bend: 0 },
+        upper_arm_l: { flexion: 26, abduction: 32, rotation: -20, horizontal: 0 },
+        forearm_l: { flexion: 58 }, radius_l: { supination: -90 }, hand_l: { flexion: -10, deviation: 0 },
+      },
+      gripR: 0.75,
+      lookAtBall: 1,
+    },
+    {
+      t: 2.5,
+      pelvis: { pos: [-0.35, 0.85, 0.6], yaw: -12, pitch: 7, roll: 0 },
+      footR: { pos: [-0.52, 0.4], yaw: -28, heel: 20, lift: 0.08 },
+      footL: { pos: [-0.23, 0.55], yaw: -28, heel: 0, lift: 0 },
+    },
+    {
+      t: 2.68,
+      pelvis: { pos: [-0.33, 0.84, 0.68], yaw: -6, pitch: 8, roll: 0 },
+      footR: { pos: [-0.5, 0.76], yaw: -14, heel: 6, lift: 0 },
+      footL: { pos: [-0.23, 0.55], yaw: -24, heel: 22, lift: 0 },
+    },
+    {
+      t: 2.86,
+      pelvis: { pos: [-0.3, 0.84, 0.52], yaw: -5, pitch: 7, roll: 0 },
+      footR: { pos: [-0.44, 0.46], yaw: -13, heel: 8, lift: 0.09 },
+      footL: { pos: [-0.23, 0.55], yaw: -28, heel: 0, lift: 0 },
+      lookAtBall: 1,
+    },
+    {
+      t: 3.04,
+      pelvis: { pos: [-0.19, 0.835, 0.25], yaw: -2, pitch: 7, roll: 0 },
+      footR: { pos: [-0.23, 0.0], yaw: -12, heel: 8, lift: 0 },
+      footL: { pos: [-0.23, 0.55], yaw: -10, heel: 20, lift: 0 },
+    },
+    {
+      t: 3.22,
+      pelvis: { pos: [-0.05, 0.845, 0.06], yaw: 0, pitch: 8, roll: 0 },
+      footR: { pos: [-0.23, 0], yaw: -12, heel: 8, lift: 0 },
+      footL: { pos: [0.08, 0.3], yaw: 4, heel: 8, lift: 0.09 },
+    },
+    key(3.38, READY, { pelvis: { pos: [-0.01, 0.85, 0.02] } }),
+    key(3.6, READY),
+  ],
+  ball: {
+    kind: 'rally',
+    incoming: { from: [-0.3, 1.25, 10.5], flight: 1.05, bounce: [-0.93, 2.3], afterBounce: 0.45 },
+    outgoing: { target: [-0.5, 14.0], flight: 1.317, spin: { top: -3 } },
+  },
+};
