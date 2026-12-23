@@ -4,6 +4,7 @@ import { h, put, clamp, pretty, loadData, store } from './dom.js';
 import { getLook, setLook, onLook, applyLook, outfitPicker } from './outfit.js';
 import { STROKES, loadStroke, loadMotion, strokeInfo } from '../data/strokes/index.js';
 import { createDemo, loadDemoStyles } from './demo.js';
+import { createRecording, createReportView, loadReportEngine, saveReport } from './report.js';
 
 const SPEEDS = [0.25, 0.5, 0.75, 1];
 const FACINGS = [['auto', 'Auto'], [180, 'Facing away'], [-90, 'Side-on left'], [90, 'Side-on right'], [0, 'Facing me']];
@@ -47,8 +48,9 @@ function summaryLines(s) {
   return lines;
 }
 
-function loadStyles() {
-  const href = new URL('./shadow.css', import.meta.url).href;
+const loadStyles = () => Promise.all(['./shadow.css', './report.css'].map(loadStyle));
+function loadStyle(file) {
+  const href = new URL(file, import.meta.url).href;
   if ([...document.querySelectorAll('link[rel=stylesheet]')].some((l) => l.href === href)) return Promise.resolve();
   return new Promise((resolve) => {
     const link = h('link', { rel: 'stylesheet', href });
@@ -176,9 +178,12 @@ export async function shadow(ctx, id) {
   const legend = h('div', { class: 'sh-legend' }, [['#ff7a1a', 'Racket arm'], ['#ffd21a', 'Other arm'], ['#1e9bff', 'Trunk'], ['#ff3d8b', 'Racket-side leg'], ['#a374ff', 'Other leg']]
     .map(([c, t]) => h('span', {}, h('i', { style: `background:${c}` }), t)));
   const modeHelp = h('p', { class: 'muted' });
-  const sheetHead = (text, el) => h('div', { class: 'sh-sheet-head' }, h('h2', {}, text), button('btn small sh-close', 'Close', () => closeSheet(el)));
+  const sheetHead = (text, el, extra) => h('div', { class: 'sh-sheet-head' }, h('h2', {}, text), extra, button('btn small sh-close', 'Close', () => closeSheet(el)));
+  const reportsBtn = () => button('btn small rp-openlist', 'Reports', () => openReports(), { 'data-act': 'reports' });
+  const finishBtn = button('btn primary rp-finish', 'Finish and see report', () => finishRoutine(), { 'data-act': 'finish' });
   const settings = h('div', { class: 'sh-sheet sh-settings', role: 'dialog', 'aria-label': 'Coach settings', hidden: true });
   put(settings, sheetHead('Coach settings', settings),
+    h('div', { class: 'rp-actions' }, finishBtn, reportsBtn()),
     h('h3', {}, 'Coach me'), h('div', { class: 'sh-choices', role: 'group', 'aria-label': 'Coach me' }, coachBtns),
     h('p', { class: 'muted' }, 'Better needs a recent phone and more battery.'), rateLine,
     h('h3', {}, 'Where the coach stands'), h('div', { class: 'chiprow' }, modeBtns), modeHelp,
@@ -195,7 +200,7 @@ export async function shadow(ctx, id) {
   // routine picker
   const routineList = h('div', { class: 'sh-list' });
   const picker = h('aside', { class: 'sh-sheet sh-picker', 'aria-label': 'Routines' });
-  put(picker, sheetHead('Shadow coach', picker),
+  put(picker, sheetHead('Shadow coach', picker, reportsBtn()),
     h('p', { class: 'muted' }, 'Pick a routine, stand where your feet show, and swing with the coach. Leave room around you.'),
     h('p', { class: 'sh-privacy' }, 'The camera picture stays on your device. Nothing is recorded or uploaded.'),
     routineList);
@@ -212,6 +217,7 @@ export async function shadow(ctx, id) {
   put(ctx.panel, root);
 
   function openSheet(el) {
+    paintFinish();
     for (const s of [picker, settings]) if (s !== el) closeSheet(s);
     el.hidden = false;
     el.classList.add('open');
@@ -221,7 +227,7 @@ export async function shadow(ctx, id) {
     el.classList.remove('open');
     if (el === settings) el.hidden = true;
   }
-  const onKey = (e) => { if (e.key === 'Escape') { closeSheet(picker); closeSheet(settings); } };
+  const onKey = (e) => { if (e.key === 'Escape') { if (report.isOpen) report.close(); closeSheet(picker); closeSheet(settings); } };
   window.addEventListener('keydown', onKey);
 
   let noteTimer = 0;
@@ -476,15 +482,24 @@ export async function shadow(ctx, id) {
   }
   /** Judge the person against the coach's rep that has just ended. */
   function judge(times) {
-    if (!coaching() || demoing) return;
-    if (!times) { lastSeen = 'last rep not judged (paused or speed changed)'; paintLive(); return; }
+    if (demoing) return;
+    // every rep of the coach goes into the report, judged or not
+    const seen = !!rateTimer && source === 'camera';
+    const missed = (reason) => record(null, reason);
+    if (!coaching()) { missed('no_tracking'); return; }
+    if (!times) { missed('paused'); lastSeen = 'last rep not judged (paused or speed changed)'; paintLive(); return; }
     ensureCoach();
     if (!coach) {
+      missed(live && !live.supports(run.def.motion) ? 'unsupported' : 'no_tracking');
       if (live && !live.supports(run.def.motion) && run.reps === 1) showCue('none', 'Not judged: no coaching for this movement yet.');
       return;
     }
     let got;
-    try { got = coach.rep(times); } catch (e) { coachingBroke(e); return; }
+    try { got = coach.rep(times); } catch (e) { missed('no_tracking'); coachingBroke(e); return; }
+    if (!seen) missed('no_tracking');
+    else if (setup && !setup.ok) missed('setup');
+    else if (!got?.judged) missed(got ? 'setup' : 'no_tracking');
+    else record(got);
     if (!got || (setup && !setup.ok)) return; // the setup line says what to fix
     lastSeen = !got.judged ? 'last rep not judged' : !got.swung ? 'last rep: no swing seen' : `last rep: ${got.cue}`;
     paintLive();
@@ -621,7 +636,7 @@ export async function shadow(ctx, id) {
     const mine = ++poseRun;
     clearTimeout(poseTimer);
     const onme = () => prefs.mode === 'onme';
-    if ((!onme() && !coaching()) || source !== 'camera' || demoing) { removeSkeleton(); return; }
+    if ((!onme() && !coaching()) || source !== 'camera' || demoing || report.isOpen) { removeSkeleton(); return; }
     const keep = () => !note.hidden && note.textContent.startsWith('Coaching'); // said once: let it be read
     if (onme() && !keep()) showNote('Finding you…', 0);
     if (coaching()) {
@@ -792,6 +807,114 @@ export async function shadow(ctx, id) {
     for (const b of coachBtns) b.setAttribute('aria-pressed', String(b.dataset.coach === prefs.coach));
     paintRate();
   }
+
+  // ---------------------------------------------------------------- drill report (docs/REPORT.md)
+  let session = null; // the routine being recorded, from its start until the report is made
+  let heldForReport = false;
+  function newSession() {
+    const { id, title: name, kind } = run.routine;
+    return { recording: createRecording({ routine: { id, title: name, kind }, tier: prefs.coach, hand: prefs.hand, startedAt: Date.now() }), set: -1, problems: {}, camera: 0, last: performance.now() };
+  }
+  function startSet() {
+    if (session.set === run.set) return;
+    session.set = run.set;
+    session.recording.startSet({ index: run.set, motion: run.def.motion, speed: speedOf(), reps: repsOf(), supported: live ? live.supports(run.def.motion) : true });
+  }
+  function record(result, reason) {
+    if (coaching() && run.state !== 'done') session ??= newSession();
+    if (!session) return;
+    startSet();
+    session.recording.addRep({ index: run.reps - 1, at: Date.now(), result, ...(result ? null : { reason }) });
+  }
+  /** About once a second: frame rate, time the camera ran and time lost to each setup problem. */
+  function noteTracking() {
+    if (!session) return;
+    const now = performance.now(), dt = Math.min(3, (now - session.last) / 1000);
+    session.last = now;
+    if (!rateTimer || source !== 'camera' || document.hidden) return;
+    const problem = setup && !setup.ok ? setup.problem || 'unsure' : null;
+    // whole seconds for each call, whatever the engine does with them
+    session.recording.note({ ...(liveRate ? { trackingFps: Math.round(liveRate * 10) / 10 } : null), setupProblems: problem ? { [problem]: dt } : {}, cameraSeconds: dt });
+  }
+  const noteTimerId = setInterval(() => { if (alive) noteTracking(); else clearInterval(noteTimerId); }, 1000);
+  function paintFinish() {
+    finishBtn.hidden = !(run.routine && !demoing && run.state !== 'done' && run.state !== 'loading' && (session || coaching()));
+  }
+  /** Close the recording, keep the report and show it. False when there is nothing to show. */
+  async function makeReport(done, completed) {
+    noteTracking();
+    const seq = run.seq;
+    const made = await done.recording.finish({ endedAt: Date.now(), completed });
+    if (!made) return false;
+    made.id ??= `r${Date.now()}`;
+    const kept = saveReport(made);
+    // another routine or set was started meanwhile: it is in the saved list
+    if (!alive || seq !== run.seq || demoing) return true;
+    closeSheet(settings);
+    closeSheet(picker);
+    report.show(made, { kept });
+    return true;
+  }
+  function takeSession() {
+    if (!session && coaching()) session = newSession();
+    if (session && session.set < 0 && run.def) startSet(); // no rep yet: still say which movement
+    const done = session;
+    session = null;
+    return done;
+  }
+  /** "Finish and see report": stop the routine here. */
+  function finishRoutine() {
+    if (!run.routine || demoing || run.state === 'done' || run.state === 'loading') return;
+    clearTimers(); // judges a rep that was waiting
+    const done = takeSession();
+    if (!done) return;
+    closeSheet(settings);
+    viewer?.pause();
+    times = null;
+    bank();
+    allData.push(...setData);
+    setData = [];
+    showEnd('Routine stopped', false);
+    makeReport(done, false);
+  }
+  function openReports() {
+    if (demoing) return;
+    closeSheet(settings);
+    closeSheet(picker);
+    report.showList();
+  }
+  const report = createReportView({
+    host: root,
+    setName,
+    routineExists: (rid) => routines.some((r) => r.id === rid),
+    onOpen() {
+      flushJudge(); // a rep that is waiting is judged while tracking still runs
+      stopTracking();
+      hideCue();
+      showNote('');
+      hush();
+      root.querySelector('.sh-main').inert = picker.inert = true;
+      // the routine waits behind the report
+      heldForReport = run.state !== 'done' && !run.held;
+      if (heldForReport) holdRun();
+    },
+    onClose() {
+      root.querySelector('.sh-main').inert = picker.inert = false;
+      startTracking();
+      if (heldForReport) resume();
+      heldForReport = false;
+      showControls();
+    },
+    onAgain(made) {
+      report.close();
+      if (made.routine.id === run.routine?.id) { run.paused = false; goSet(0, true); } else choose(routines.find((r) => r.id === made.routine.id), true);
+    },
+    onNext(next) {
+      report.close();
+      if (next.kind === 'routine') { const r = routines.find((x) => x.id === next.id); if (r) choose(r, true); return; }
+      location.hash = `#/${next.kind === 'stroke' ? 'strokes' : 'diagnose'}/${next.id}`;
+    },
+  });
 
   // ---------------------------------------------------------------- camera
   let cameraSeq = 0;
@@ -972,8 +1095,11 @@ export async function shadow(ctx, id) {
       const focus = run.set === 0 && run.routine.focus?.length ? h('small', {}, `Think about: ${run.routine.focus.join(' · ')}`) : null;
       const sum = lastSet ? h('div', { class: 'sh-summary' }, h('b', {}, `Set ${lastSet.set} coaching`), lastSet.lines.map((t) => h('small', {}, t))) : null;
       if (sum) { hideCue(); ms = Math.max(ms, 7000); }
-      showBanner(`Get ready · ${setName(run.def.motion)}`, run.def.cue, sum ?? focus);
-      banner.classList.toggle('sh-has-summary', !!sum);
+      // the pause between two sets is a good place to stop
+      const stop = run.set > 0 && session ? button('btn small rp-finish', 'Finish and see report', () => finishRoutine(), { 'data-act': 'finish-pause' }) : null;
+      if (stop) ms = Math.max(ms, 7000);
+      showBanner(`Get ready · ${setName(run.def.motion)}`, run.def.cue, [sum ?? focus, stop]);
+      banner.classList.toggle('sh-has-summary', !!(sum || stop));
       caption.hidden = true; // the banner carries the cue until the first rep starts
       say(run.def.cue, !!sum);
     } else showBanner('Get ready', `Rep ${run.reps + 1} of ${repsOf()}`);
@@ -998,7 +1124,14 @@ export async function shadow(ctx, id) {
     if (!first) readyTimer2 = setTimeout(() => { if (alive && run.state === 'ready') viewer.setTime(0); }, ms * 0.45);
   }
   let readyTimer2 = 0;
-  const clearTimers = () => { clearTimeout(readyTimer); clearTimeout(readyTimer2); clearTimeout(judgeTimer); };
+  let pending = null; // the rep waiting to be judged
+  function flushJudge() {
+    clearTimeout(judgeTimer);
+    const due = pending;
+    pending = null;
+    if (due && alive) due();
+  }
+  const clearTimers = () => { clearTimeout(readyTimer); clearTimeout(readyTimer2); flushJudge(); };
 
   function onTime(t) {
     if (run.state !== 'playing' || !viewer) return;
@@ -1013,15 +1146,17 @@ export async function shadow(ctx, id) {
     const rep = times?.ok ? { start: times.start, contact: times.contact ?? times.start + viewer.contactTime / rate, end: clock() } : null;
     times = null;
     const last = run.reps >= repsOf();
-    if (!coaching()) { if (last) endSet(); else getReady(1300, false); return; }
-    clearTimeout(judgeTimer);
+    if (!coaching()) { record(null, 'no_tracking'); if (last) endSet(); else getReady(1300, false); return; }
+    flushJudge();
     if (last) {
       run.state = 'settling';
-      judgeTimer = setTimeout(() => { if (!alive) return; judge(rep); endSet(); }, JUDGE_MS);
+      pending = () => { judge(rep); endSet(); };
+      judgeTimer = setTimeout(flushJudge, JUDGE_MS);
       paintRun();
     } else {
-      judgeTimer = setTimeout(() => { if (alive) judge(rep); }, JUDGE_MS);
-      getReady(1300, false);
+      getReady(1300, false); // clears the timers, so it comes before the rep is left to be judged
+      pending = () => judge(rep);
+      judgeTimer = setTimeout(flushJudge, JUDGE_MS);
     }
   }
 
@@ -1033,16 +1168,24 @@ export async function shadow(ctx, id) {
     const unjudged = coaching() && live && !live.supports(run.def.motion);
     lastSet = sum ? { set: run.set + 1, lines: summaryLines(sum) } : unjudged ? { set: run.set + 1, lines: ['This movement is not judged yet.'] } : null;
     if (run.set + 1 < run.routine.sets.length) { goSet(run.set + 1); return; }
+    const done = session;
+    session = null;
+    showEnd('Routine done', true);
+    if (done) makeReport(done, true);
+  }
+
+  /** The plain end screen. The report, when there is one, opens over it. */
+  function showEnd(head, completed) {
     run.state = 'done';
     const total = mergeSummaries(allData);
     const line = total ? summaryLines(total).join(' ') : lastSet?.lines.join(' ');
     lastSet = null;
     if (line) hideCue();
     banner.classList.toggle('sh-has-summary', !!line);
-    showBanner('Routine done', `${run.routine.title}. Shake your arm out, then go again or pick another.`,
+    showBanner(head, completed ? `${run.routine.title}. Shake your arm out, then go again or pick another.` : `${run.routine.title}. Go again or pick another.`,
       [line ? h('small', { class: 'sh-coaching-total' }, `Coaching: ${line}`) : null,
         h('span', { class: 'sh-actions' }, button('btn primary', 'Again', () => goSet(0, true)), button('btn', 'Pick a routine', () => openSheet(picker)))]);
-    say('Routine done.', !!line);
+    if (completed) say('Routine done.', !!line);
     paintRun();
   }
 
@@ -1073,6 +1216,7 @@ export async function shadow(ctx, id) {
     showControls();
   }
   function openDemo(startLabel) {
+    report.close();
     closeSheet(settings);
     closeSheet(picker);
     stopTracking();
@@ -1140,7 +1284,7 @@ export async function shadow(ctx, id) {
     bank();
     allData.push(...setData);
     setData = [];
-    if (restart) { allData = []; lastSet = null; }
+    if (restart) { allData = []; lastSet = null; session = null; }
     hideCue();
     times = null;
     run.set = next;
@@ -1168,6 +1312,7 @@ export async function shadow(ctx, id) {
     run.motion = run.def.motion;
     if (wantDemo && viewer.duration > 0) { banner.hidden = true; openDemo('Start drill'); return; }
     closeDemo();
+    if ((restart || index === 0) && coaching()) session ??= newSession();
     viewer.setSpeed(speedOf());
     viewer.setTime(0);
     applyAR();
@@ -1178,6 +1323,7 @@ export async function shadow(ctx, id) {
   }
 
   function choose(routine, fromUser) {
+    pending = null; // a rep of the routine being left
     run.routine = routine;
     run.speed = null;
     run.fresh = true;
@@ -1185,6 +1331,7 @@ export async function shadow(ctx, id) {
     allData = [];
     setData = [];
     lastSet = null;
+    session = null;
     if (fromUser) {
       run.paused = false;
       prefs.routine = routine.id;
@@ -1218,7 +1365,7 @@ export async function shadow(ctx, id) {
     if (!demoing) viewer?.pause(); // the demo needs no camera and keeps playing
   }
   function resume() {
-    if (!run.held || !alive || source === 'none') return;
+    if (!run.held || !alive || source === 'none' || report.isOpen) return;
     run.held = false;
     if (run.paused || !run.routine) return;
     if (run.state === 'ready') getReady(1500, run.reps === 0);
@@ -1238,6 +1385,8 @@ export async function shadow(ctx, id) {
     if (document.fullscreenElement) document.exitFullscreen?.()?.catch?.(() => {});
     cameraSeq++;
     run.seq++;
+    pending = session = null;
+    clearInterval(noteTimerId);
     demo?.dispose();
     demo = null;
     clearTimers();
@@ -1259,7 +1408,7 @@ export async function shadow(ctx, id) {
     get viewer() { return viewer; }, get stream() { return stream; }, get anchor() { return lastAnchor; },
     get demo() { return demo; }, get state() { return run.state; },
     get mirrored() { return mirrored; }, get tracked() { return tracked; }, get source() { return source; },
-    get coach() { return coach; }, get tracking() { return !!rateTimer; },
+    get coach() { return coach; }, get tracking() { return !!rateTimer; }, get recording() { return !!session; },
   };
 
   const viewerReady = (async () => {
@@ -1292,6 +1441,7 @@ export async function shadow(ctx, id) {
   const release = cleanup;
   cleanup = () => { watcher.disconnect(); offLook(); release(); };
 
+  loadReportEngine(); // fetched early, so that the report is there when the routine ends
   setSource('starting');
   paintSettings();
   const first = routines.find((r) => r.id === id) ?? routines.find((r) => r.id === prefs.routine) ?? routines[0];
