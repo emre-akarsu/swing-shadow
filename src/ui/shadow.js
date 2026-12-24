@@ -1,11 +1,15 @@
 // "Shadow coach": the live camera picture with a see-through 3D coach on top, playing a routine set by
-// set so you can swing along. The camera picture stays on the device; nothing is recorded or uploaded.
+// set so you can swing along. The camera picture stays on the device and is never uploaded. It is recorded
+// only when "Record my drills" is switched on (ui/recorder.js, profile/clips.js).
 import { h, put, clamp, pretty, loadData, store } from './dom.js';
 import { getLook, setLook, onLook, applyLook, outfitPicker } from './outfit.js';
 import { STROKES, loadStroke, loadMotion, strokeInfo } from '../data/strokes/index.js';
 import { createDemo, loadDemoStyles } from './demo.js';
 import { createRecording, createReportView, loadReportEngine, saveReport } from './report.js';
 import { saveSession } from './save-session.js';
+import { recordingType, startRecording, LIMITS } from './recorder.js';
+import * as clips from '../profile/clips.js';
+import { HONEST, lengthText } from './clip-view.js';
 
 const SPEEDS = [0.25, 0.5, 0.75, 1];
 const FACINGS = [['auto', 'Auto'], [180, 'Facing away'], [-90, 'Side-on left'], [90, 'Side-on right'], [0, 'Facing me']];
@@ -49,7 +53,7 @@ function summaryLines(s) {
   return lines;
 }
 
-const loadStyles = () => Promise.all(['./shadow.css', './report.css'].map(loadStyle));
+const loadStyles = () => Promise.all(['./shadow.css', './report.css', './clips.css'].map(loadStyle));
 function loadStyle(file) {
   const href = new URL(file, import.meta.url).href;
   if ([...document.querySelectorAll('link[rel=stylesheet]')].some((l) => l.href === href)) return Promise.resolve();
@@ -100,6 +104,8 @@ export async function shadow(ctx, id) {
     hand: saved.hand === 'left' ? 'left' : 'right',
     speech: saved.speech === true,
     demo: saved.demo !== false,
+    record: saved.record === true,
+    recordNoted: saved.recordNoted === true,
     coach: COACH.some(([v]) => v === saved.coach) ? saved.coach : phone ? 'light' : 'better',
     spot: saved.spot && Number.isFinite(saved.spot.x + saved.spot.y + saved.spot.height) ? saved.spot : null,
     routine: saved.routine,
@@ -132,12 +138,14 @@ export async function shadow(ctx, id) {
   const setupLine = h('div', { class: 'sh-setup', role: 'status', hidden: true });
   // always on show: whether coaching is running, what it sees and what it made of the last rep
   const liveLine = h('span', { class: 'sh-live', 'data-state': 'off' });
+  const recTime = h('span', {});
+  const recLine = h('span', { class: 'sh-rec', hidden: true }, h('i', { 'aria-hidden': 'true' }), recTime);
   const cueIcon = h('b', { class: 'sh-chip-icon', 'aria-hidden': 'true' });
   const cueText = h('span', {});
   const cueChip = h('div', { class: 'sh-chip', 'aria-live': 'polite', hidden: true }, cueIcon, cueText);
   const coachBox = h('div', { class: 'sh-coaching' }, setupLine, cueChip);
   const stageEl = h('div', { class: 'sh-stage' }, video, coachHost, touch,
-    h('div', { class: 'sh-top' }, h('div', { class: 'sh-left' }, h('div', { class: 'sh-count' }, title, repCount, setCount, speedNote, liveLine), watchBtn), h('div', { class: 'sh-tools' }, fullBtn, sideBtn, tipsBtn, routineBtn, flip)),
+    h('div', { class: 'sh-top' }, h('div', { class: 'sh-left' }, h('div', { class: 'sh-count' }, title, repCount, setCount, speedNote, liveLine, recLine), watchBtn), h('div', { class: 'sh-tools' }, fullBtn, sideBtn, tipsBtn, routineBtn, flip)),
     coachBox, banner, h('div', { class: 'sh-lower' }, note, caption), message);
 
   const playBtn = button('btn primary sh-play', 'Pause', () => togglePlay());
@@ -176,6 +184,13 @@ export async function shadow(ctx, id) {
   const coachBtns = COACH.map(([v, t, about]) => button('sh-choice', [h('strong', {}, t), h('span', {}, about)], () => setCoach(v), { 'data-coach': v }));
   const rateLine = h('p', { class: 'muted sh-rate' });
   const demoBtn = button('toggle', 'Show the ideal swing first', () => { prefs.demo = !prefs.demo; save(); paintSettings(); }, { 'data-toggle': 'demo' });
+  const recordBtn = button('toggle', 'Record my drills', () => setRecording(!prefs.record), { 'data-toggle': 'record' });
+  const recordFirst = h('div', { class: 'sh-recnote', hidden: true, role: 'status' },
+    h('p', {}, 'The clip stays on this device. Nothing is uploaded. About 20 MB a minute.'),
+    button('btn small', 'OK', () => { recordFirst.hidden = true; }, { 'data-act': 'record-ok' }));
+  const recordAbout = h('p', { class: 'muted sh-recabout' });
+  const recordingsBtn = button('btn small rp-openlist', 'Recordings', () => openRecordings(), { 'data-act': 'recordings' });
+  const privacyLines = [h('p', { class: 'sh-privacy' }), h('p', { class: 'sh-privacy' })];
   const legend = h('div', { class: 'sh-legend' }, [['#ff7a1a', 'Racket arm'], ['#ffd21a', 'Other arm'], ['#1e9bff', 'Trunk'], ['#ff3d8b', 'Racket-side leg'], ['#a374ff', 'Other leg']]
     .map(([c, t]) => h('span', {}, h('i', { style: `background:${c}` }), t)));
   const modeHelp = h('p', { class: 'muted' });
@@ -192,10 +207,11 @@ export async function shadow(ctx, id) {
     sizeRow, opacityRow,
     h('div', { class: 'chiprow' }, demoBtn),
     h('div', { class: 'chiprow' }, handBtn, 'speechSynthesis' in window ? speechBtn : null),
+    h('h3', {}, 'Recording'), h('div', { class: 'chiprow' }, recordBtn, recordingsBtn), recordFirst, recordAbout,
     h('h3', {}, 'How the coach looks'), h('div', { class: 'chiprow', role: 'group', 'aria-label': 'How the coach looks' }, partsBtn, mannequinBtn, plainBtn),
     outfits.el,
     legend,
-    h('p', { class: 'sh-privacy' }, 'The camera picture stays on your device. Nothing is recorded or uploaded.'),
+    privacyLines[0],
     h('p', { class: 'muted' }, 'You can also lay the shadow coach over a video you already filmed, in ', h('a', { href: '#/analyse' }, 'My swing'), '.'));
 
   // routine picker
@@ -203,7 +219,7 @@ export async function shadow(ctx, id) {
   const picker = h('aside', { class: 'sh-sheet sh-picker', 'aria-label': 'Routines' });
   put(picker, sheetHead('Shadow coach', picker, reportsBtn()),
     h('p', { class: 'muted' }, 'Pick a routine, stand where your feet show, and swing with the coach. Leave room around you.'),
-    h('p', { class: 'sh-privacy' }, 'The camera picture stays on your device. Nothing is recorded or uploaded.'),
+    privacyLines[1],
     routineList);
   for (const [kind, label] of KINDS) {
     const items = routines.filter((r) => (KINDS.some(([k]) => k === r.kind) ? r.kind : 'drill') === kind);
@@ -482,8 +498,9 @@ export async function shadow(ctx, id) {
     cueTimer = setTimeout(hideCue, CUE_MS);
   }
   /** Judge the person against the coach's rep that has just ended. */
-  function judge(times) {
+  function judge(times, entry = null) {
     if (demoing) return;
+    judging = entry;
     // every rep of the coach goes into the report, judged or not
     const seen = !!rateTimer && source === 'camera';
     const missed = (reason) => record(null, reason);
@@ -809,12 +826,154 @@ export async function shadow(ctx, id) {
     paintRate();
   }
 
+  // ---------------------------------------------------------------- recording the camera (ui/recorder.js)
+  const mime = recordingType();
+  let canStore = null; // null until known
+  let take = null; // the clip being recorded
+  let recordBlocked = false; // after a limit or a failure: no new part until the routine starts again
+  let freeBytes = null, recTimer = 0, judging = null;
+  const checkSpace = () => clips.freeSpace().then((n) => { freeBytes = n; });
+  clips.available().then((ok) => { canStore = ok; if (!alive) return; paintRecordSettings(); if (ok) { checkSpace(); syncRecording(); } });
+
+  function paintRecordSettings() {
+    const why = !mime ? 'Recording is not offered here: this browser cannot record video.'
+      : canStore === false ? 'Recording is not offered here: this browser will not store video files (private browsing can cause this).' : '';
+    recordBtn.hidden = !!why;
+    recordingsBtn.hidden = canStore === false;
+    recordBtn.setAttribute('aria-pressed', String(prefs.record));
+    recordAbout.textContent = why || HONEST;
+    for (const line of privacyLines) {
+      line.textContent = prefs.record && !why
+        ? 'The camera picture stays on your device. Your drills are recorded and kept here; nothing is uploaded.'
+        : 'The camera picture stays on your device. Nothing is recorded or uploaded.';
+    }
+  }
+  function setRecording(on) {
+    prefs.record = on;
+    if (on) {
+      if (!prefs.recordNoted) { recordFirst.hidden = false; prefs.recordNoted = true; }
+      clips.persist().then(checkSpace);
+      recordBlocked = false;
+    } else recordFirst.hidden = true;
+    save();
+    paintRecordSettings();
+    if (on) syncRecording(); else stopTake();
+  }
+  function paintRec() {
+    recLine.hidden = !take;
+    if (take) recTime.textContent = `${take.rec.paused ? 'Recording paused' : 'Recording'} ${lengthText(take.rec.seconds)}`;
+  }
+  /** Start, pause or go on recording, to match what is on screen. */
+  function syncRecording() {
+    if (!alive) return;
+    const away = demoing || report.isOpen;
+    if (take) {
+      if (away) take.rec.pause(); else take.rec.resume();
+      paintRec();
+      return;
+    }
+    // only the real camera: the sample video and practice mode have no stream
+    if (away || !prefs.record || !mime || !canStore || recordBlocked || !stream || source !== 'camera' || document.hidden) return;
+    if (!['ready', 'playing', 'settling'].includes(run.state)) return;
+    startTake();
+  }
+  function startTake() {
+    const injected = window.__recordLimits; // tools/record-test.mjs tries the limits with small ones
+    const limits = { ...LIMITS, ...injected };
+    if (freeBytes !== null) limits.bytes = Math.min(limits.bytes, freeBytes - 30e6);
+    if (limits.bytes < 5e6 && !injected) {
+      recordBlocked = true;
+      showNote('Not recording: there is too little free space on this device. Delete some recordings.');
+      return;
+    }
+    const size = stream.getVideoTracks()[0]?.getSettings?.() ?? {};
+    const { id: routineId, title: name } = run.routine;
+    const meta = {
+      id: `c${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, at: Date.now(), routineId, title: name,
+      motions: [...new Set(run.routine.sets.map((s) => s.motion))], seconds: 0, bytes: 0, mime: '',
+      width: video.videoWidth || size.width || 0, height: video.videoHeight || size.height || 0, mirrored, reportId: null,
+      sidecar: { routine: { id: routineId, title: name }, tier: prefs.coach, hand: prefs.hand, camera: mirrored ? 'front' : 'back', trackingFps: null, reps: [] },
+    };
+    const mine = { meta, rec: null, saving: null, fps: [] };
+    let failed = false;
+    const snapshot = () => Object.assign(meta, { seconds: Math.round(mine.rec.seconds * 10) / 10, bytes: mine.rec.bytes });
+    try {
+      mine.rec = startRecording(stream, {
+        limits,
+        onChunk: (blob, n) => {
+          snapshot();
+          mine.saving = mine.saving.then(() => (failed ? null : clips.addChunk(meta, n, blob))).catch((e) => {
+            console.warn('A recording could not be saved:', e);
+            failed = true;
+            mine.rec.stop('full');
+          });
+        },
+        onStop: (info) => {
+          if (take === mine) endTake(info.reason); // stopped by itself: a limit, the camera or an error
+        },
+      });
+    } catch (e) {
+      console.warn('Recording could not start:', e);
+      recordBlocked = true;
+      showNote('Recording could not start on this device.');
+      return;
+    }
+    meta.mime = mine.rec.mime;
+    mine.saving = clips.begin(meta).catch((e) => { console.warn('A recording could not be saved:', e); failed = true; mine.rec.stop('full'); });
+    take = mine;
+    clearInterval(recTimer);
+    recTimer = setInterval(paintRec, 500);
+    paintRec();
+  }
+  /** Close the current clip and save it. Resolves to its id, or null when nothing was kept. */
+  function endTake(reason = 'stopped') {
+    const done = take;
+    if (!done) return Promise.resolve(null);
+    take = null;
+    clearInterval(recTimer);
+    paintRec();
+    const why = { time: `Recording stopped at the limit of ${Math.round((window.__recordLimits?.seconds ?? LIMITS.seconds) / 60)} minutes. The clip is saved.`,
+      size: 'Recording stopped at the size limit. The clip is saved.', full: 'Recording stopped: the device would not store more.',
+      error: 'Recording stopped because of an error.' }[reason];
+    if (why) { recordBlocked = true; if (alive) showNote(why, 12000); }
+    const saved = done.rec.stop(reason).then(async (info) => {
+      await done.saving;
+      const { meta, fps } = done;
+      const kept = (await clips.get(meta.id))?.blob.size ?? 0;
+      // nothing stored, or a second or two without a single rep (a restart just after the start): not worth a row
+      if (!kept || (info.seconds < 2 && !meta.sidecar.reps.length)) { await clips.remove(meta.id); return null; }
+      meta.seconds = Math.round(info.seconds * 10) / 10;
+      meta.bytes = kept;
+      meta.sidecar.trackingFps = fps.length ? Math.round((fps.reduce((a, b) => a + b, 0) / fps.length) * 10) / 10 : null;
+      await clips.finish(meta);
+      checkSpace();
+      return meta.id;
+    }).catch((e) => { console.warn('A recording could not be saved:', e); if (alive) showNote('The recording could not be saved.'); return null; });
+    session?.clips.push(saved);
+    return saved;
+  }
+  const stopTake = () => { endTake(); };
+  /** One coach rep in the clip's own time. Null when not recording. */
+  function markRep(timing, rate) {
+    if (!take) return null;
+    const at = (s) => Math.round(take.rec.timeAt(s * 1000) * 100) / 100;
+    const end = clock();
+    const start = timing?.start ?? end - viewer.duration / rate;
+    const entry = {
+      set: run.set, motion: run.def.motion, rep: run.reps, speed: speedOf(),
+      start: Math.max(0, at(start)), contact: Math.max(0, at(timing?.contact ?? start + viewer.contactTime / rate)), end: Math.max(0, at(end)),
+      interrupted: !timing?.ok || at(start) < 0, judged: false, reason: coaching() ? null : 'coaching_off',
+    };
+    take.meta.sidecar.reps.push(entry);
+    return entry;
+  }
+
   // ---------------------------------------------------------------- drill report (docs/REPORT.md)
   let session = null; // the routine being recorded, from its start until the report is made
   let heldForReport = false;
   function newSession() {
     const { id, title: name, kind } = run.routine;
-    return { recording: createRecording({ routine: { id, title: name, kind }, tier: prefs.coach, hand: prefs.hand, startedAt: Date.now() }), set: -1, problems: {}, camera: 0, last: performance.now() };
+    return { recording: createRecording({ routine: { id, title: name, kind }, tier: prefs.coach, hand: prefs.hand, startedAt: Date.now() }), clips: [], set: -1, problems: {}, camera: 0, last: performance.now() };
   }
   function startSet() {
     if (session.set === run.set) return;
@@ -822,6 +981,14 @@ export async function shadow(ctx, id) {
     session.recording.startSet({ index: run.set, motion: run.def.motion, speed: speedOf(), reps: repsOf(), supported: live ? live.supports(run.def.motion) : true });
   }
   function record(result, reason) {
+    // the same outcome goes beside the rep in the recording
+    if (judging) {
+      const states = (result?.findings ?? []).map((f) => f.state);
+      Object.assign(judging, result
+        ? { judged: !!result.judged, swung: !!result.swung, state: states.includes('off') ? 'off' : states.includes('good') ? 'good' : 'none', cue: result.cue ?? '', reason: null }
+        : { judged: false, reason: coaching() ? reason : 'coaching_off' });
+      judging = null;
+    }
     if (coaching() && run.state !== 'done') session ??= newSession();
     if (!session) return;
     startSet();
@@ -829,11 +996,12 @@ export async function shadow(ctx, id) {
   }
   /** About once a second: frame rate, time the camera ran and time lost to each setup problem. */
   function noteTracking() {
-    if (!session) return;
+    if (!session) { if (take && liveRate) take.fps.push(liveRate); return; }
     const now = performance.now(), dt = Math.min(3, (now - session.last) / 1000);
     session.last = now;
     if (!rateTimer || source !== 'camera' || document.hidden) return;
     const problem = setup && !setup.ok ? setup.problem || 'unsure' : null;
+    if (take && liveRate) take.fps.push(liveRate);
     // whole seconds for each call, whatever the engine does with them
     session.recording.note({ ...(liveRate ? { trackingFps: Math.round(liveRate * 10) / 10 } : null), setupProblems: problem ? { [problem]: dt } : {}, cameraSeconds: dt });
   }
@@ -848,7 +1016,14 @@ export async function shadow(ctx, id) {
     const made = await done.recording.finish({ endedAt: Date.now(), completed });
     if (!made) return false;
     made.id ??= `r${Date.now()}`;
-    const kept = saveReport(made);
+    let kept = saveReport(made);
+    // the clips of this drill: linked from the report, the session in My progress and the clip itself
+    const ids = (await Promise.all(done.clips)).filter(Boolean);
+    if (ids.length) {
+      made.clipId = ids[0];
+      kept = saveReport(made);
+      await Promise.all(ids.map((cid) => clips.update(cid, { reportId: made.id }).catch(() => {})));
+    }
     saveSession((m) => m.fromLiveReport(made)); // also into My progress
     // another routine or set was started meanwhile: it is in the saved list
     if (!alive || seq !== run.seq || demoing) return true;
@@ -868,6 +1043,8 @@ export async function shadow(ctx, id) {
   function finishRoutine() {
     if (!run.routine || demoing || run.state === 'done' || run.state === 'loading') return;
     clearTimers(); // judges a rep that was waiting
+    if (!session && coaching()) session = newSession(); // so that the clip is linked to the report
+    stopTake();
     const done = takeSession();
     if (!done) return;
     closeSheet(settings);
@@ -878,6 +1055,12 @@ export async function shadow(ctx, id) {
     setData = [];
     showEnd('Routine stopped', false);
     makeReport(done, false);
+  }
+  function openRecordings() {
+    if (demoing) return;
+    closeSheet(settings);
+    closeSheet(picker);
+    report.showRecordings();
   }
   function openReports() {
     if (demoing) return;
@@ -899,12 +1082,14 @@ export async function shadow(ctx, id) {
       // the routine waits behind the report
       heldForReport = run.state !== 'done' && !run.held;
       if (heldForReport) holdRun();
+      syncRecording();
     },
     onClose() {
       root.querySelector('.sh-main').inert = picker.inert = false;
       startTracking();
       if (heldForReport) resume();
       heldForReport = false;
+      syncRecording();
       showControls();
     },
     onAgain(made) {
@@ -921,6 +1106,7 @@ export async function shadow(ctx, id) {
   // ---------------------------------------------------------------- camera
   let cameraSeq = 0;
   const stopCamera = () => {
+    stopTake(); // a switch of camera starts a new part
     for (const t of stream?.getTracks() ?? []) t.stop();
     stream = null;
     video.srcObject = null;
@@ -964,6 +1150,7 @@ export async function shadow(ctx, id) {
       applyAnchor();
       startTracking();
       resume();
+      syncRecording();
     } catch (e) {
       if (!alive || seq !== cameraSeq) return;
       const framed = window.self !== window.top;
@@ -1093,6 +1280,7 @@ export async function shadow(ctx, id) {
   function getReady(ms, first) {
     clearTimeout(readyTimer);
     run.state = 'ready';
+    syncRecording();
     if (first) {
       const focus = run.set === 0 && run.routine.focus?.length ? h('small', {}, `Think about: ${run.routine.focus.join(' · ')}`) : null;
       const sum = lastSet ? h('div', { class: 'sh-summary' }, h('b', {}, `Set ${lastSet.set} coaching`), lastSet.lines.map((t) => h('small', {}, t))) : null;
@@ -1146,18 +1334,19 @@ export async function shadow(ctx, id) {
     viewer.pause();
     run.reps++;
     const rep = times?.ok ? { start: times.start, contact: times.contact ?? times.start + viewer.contactTime / rate, end: clock() } : null;
+    const entry = markRep(times, rate);
     times = null;
     const last = run.reps >= repsOf();
-    if (!coaching()) { record(null, 'no_tracking'); if (last) endSet(); else getReady(1300, false); return; }
+    if (!coaching()) { judging = entry; record(null, 'no_tracking'); if (last) endSet(); else getReady(1300, false); return; }
     flushJudge();
     if (last) {
       run.state = 'settling';
-      pending = () => { judge(rep); endSet(); };
+      pending = () => { judge(rep, entry); endSet(); };
       judgeTimer = setTimeout(flushJudge, JUDGE_MS);
       paintRun();
     } else {
       getReady(1300, false); // clears the timers, so it comes before the rep is left to be judged
-      pending = () => judge(rep);
+      pending = () => judge(rep, entry);
       judgeTimer = setTimeout(flushJudge, JUDGE_MS);
     }
   }
@@ -1170,6 +1359,7 @@ export async function shadow(ctx, id) {
     const unjudged = coaching() && live && !live.supports(run.def.motion);
     lastSet = sum ? { set: run.set + 1, lines: summaryLines(sum) } : unjudged ? { set: run.set + 1, lines: ['This movement is not judged yet.'] } : null;
     if (run.set + 1 < run.routine.sets.length) { goSet(run.set + 1); return; }
+    stopTake();
     const done = session;
     session = null;
     showEnd('Routine done', true);
@@ -1179,6 +1369,7 @@ export async function shadow(ctx, id) {
   /** The plain end screen. The report, when there is one, opens over it. */
   function showEnd(head, completed) {
     run.state = 'done';
+    stopTake();
     const total = mergeSummaries(allData);
     const line = total ? summaryLines(total).join(' ') : lastSet?.lines.join(' ');
     lastSet = null;
@@ -1201,6 +1392,7 @@ export async function shadow(ctx, id) {
     demoing = true;
     root.classList.add('sh-demo');
     root.classList.toggle('sh-demo-wait', wait);
+    syncRecording();
   }
   /** Back to the camera view, with the coach placed as before. */
   function closeDemo() {
@@ -1209,6 +1401,7 @@ export async function shadow(ctx, id) {
     demoing = false;
     resumeTo = null;
     root.classList.remove('sh-demo', 'sh-demo-wait');
+    syncRecording();
     applyAR();
     // full screen was switched during the demo: fit the coach to the new picture
     if (refit && fitted && prefs.mode !== 'onme') fitSide(root.dataset.side === 'left' ? 'left' : 'right'); else applyAnchor();
@@ -1286,7 +1479,7 @@ export async function shadow(ctx, id) {
     bank();
     allData.push(...setData);
     setData = [];
-    if (restart) { allData = []; lastSet = null; session = null; }
+    if (restart) { stopTake(); recordBlocked = false; allData = []; lastSet = null; session = null; }
     hideCue();
     times = null;
     run.set = next;
@@ -1326,6 +1519,8 @@ export async function shadow(ctx, id) {
 
   function choose(routine, fromUser) {
     pending = null; // a rep of the routine being left
+    stopTake();
+    recordBlocked = false;
     run.routine = routine;
     run.speed = null;
     run.fresh = true;
@@ -1377,11 +1572,15 @@ export async function shadow(ctx, id) {
   // ---------------------------------------------------------------- start-up
   let wake = null;
   const keepAwake = async () => { try { wake = await navigator.wakeLock?.request('screen'); if (!alive) wake?.release(); } catch { /* optional */ } };
-  const onVisible = () => { if (!document.hidden) keepAwake(); else hush(); };
+  // a hidden page loses the camera on phones: the clip is closed and saved, a new part starts on return
+  const onVisible = () => { if (!document.hidden) { keepAwake(); syncRecording(); } else { hush(); stopTake(); } };
   document.addEventListener('visibilitychange', onVisible);
+  window.addEventListener('pagehide', stopTake);
   keepAwake();
 
   cleanup = () => {
+    stopTake();
+    window.removeEventListener('pagehide', stopTake);
     document.removeEventListener('fullscreenchange', onFullChange);
     document.documentElement.classList.remove('sh-noscroll');
     if (document.fullscreenElement) document.exitFullscreen?.()?.catch?.(() => {});
@@ -1411,6 +1610,7 @@ export async function shadow(ctx, id) {
     get demo() { return demo; }, get state() { return run.state; },
     get mirrored() { return mirrored; }, get tracked() { return tracked; }, get source() { return source; },
     get coach() { return coach; }, get tracking() { return !!rateTimer; }, get recording() { return !!session; },
+    get taping() { return take ? { seconds: take.rec.seconds, paused: take.rec.paused, mime: take.meta.mime } : null; },
   };
 
   const viewerReady = (async () => {
@@ -1446,6 +1646,7 @@ export async function shadow(ctx, id) {
   loadReportEngine(); // fetched early, so that the report is there when the routine ends
   setSource('starting');
   paintSettings();
+  paintRecordSettings();
   const first = routines.find((r) => r.id === id) ?? routines.find((r) => r.id === prefs.routine) ?? routines[0];
   run.held = true; // nothing plays until there is a picture
   choose(first, false);

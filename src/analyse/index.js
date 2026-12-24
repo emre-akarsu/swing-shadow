@@ -47,6 +47,10 @@ const TIPS = [
   'Three or more swings of the same stroke give a much better picture than one.',
 ];
 
+// a clip handed over from elsewhere in the app (a drill recording), opened when this view next appears
+let handed = null;
+export function handOver(file) { handed = file; }
+
 export async function mountAnalyse(container, { theme } = {}) {
   await loadStyles();
   if (theme && !document.documentElement.dataset.theme) document.documentElement.dataset.theme = theme;
@@ -559,6 +563,14 @@ export async function mountAnalyse(container, { theme } = {}) {
       limitations: 'Single camera pose estimate. No racket or ball tracking. Ranges are Swing Atlas model ranges, not professional motion capture.',
     };
     download(new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' }), 'swing-atlas-report.json');
+  }
+
+  if (handed) {
+    const file = handed;
+    handed = null;
+    settings.model = 'full'; // what the button promised; not saved as a preference
+    for (const el of root.querySelectorAll('[data-setting="model"]')) el.value = 'full';
+    run(file);
   }
 
   return {

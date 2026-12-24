@@ -2,6 +2,7 @@
 // The numbers come from profile/store.js and profile/scorecard.js; this file only draws them.
 import { h, s, put, pretty } from './dom.js';
 import { createReportView, loadReports } from './report.js';
+import { clipSection } from './clip-view.js';
 
 const FAMILY = { 'live-light': 'Live · Light', 'live-better': 'Live · Better', video: 'Video' };
 const FAMILIES = Object.keys(FAMILY);
@@ -110,6 +111,7 @@ export async function profile(ctx, id) {
         x.why ? h('p', {}, x.why) : null,
         x.source === 'live' && !report && !example ? h('p', { class: 'pf-dim' }, 'The full drill report is no longer saved on this device. This is the summary kept in My progress.') : null,
         x.source === 'video' ? h('p', { class: 'pf-dim' }, 'The video itself is not stored. This is the summary of its analysis.') : null),
+      !example && (x.clipId || x.ref?.reportId) ? clipSection({ clipId: x.clipId, reportId: x.ref?.reportId, cls: 'pf-sec pf-clip' }) : null,
       x.mainFix ? section('mainfix', 'Main thing to fix', h('p', { class: 'pf-cue' }, x.mainFix.cue || x.mainFix.label), h('p', { class: 'pf-dim' }, `${strokeName(x.mainFix.stroke)}: ${x.mainFix.label}`)) : null,
       section('sstrokes', 'Strokes', (x.strokes ?? []).length ? h('ul', { class: 'pf-rows' }, x.strokes.map((t) => h('li', {}, h('div', {}, h('b', {}, t.label || strokeName(t.type))), h('span', { class: 'pf-dim' }, `${plural(t.reps, 'rep')}, ${t.judged} judged`)))) : h('p', {}, 'No strokes were counted.')),
       section('schecks', `Checks (${family(x.family)})`, checks.length ? h('table', {},
@@ -411,7 +413,7 @@ export async function profile(ctx, id) {
 
   function files(count) {
     const confirm = h('div', { class: 'pf-confirm', hidden: true },
-      h('p', {}, h('b', {}, `Delete all ${plural(count, 'session')} from this device? This cannot be undone.`), ' Drill reports saved in the Shadow coach stay; delete them there.'),
+      h('p', {}, h('b', {}, `Delete all ${plural(count, 'session')} from this device? This cannot be undone.`), ' Drill reports and recordings saved in the Shadow coach stay; delete them there.'),
       h('div', { class: 'pf-actions' },
         button('btn primary', 'Delete everything', () => { store.clear(); allHistory = false; tell(store.list().length ? 'The history could not be deleted.' : 'All sessions were deleted.'); }, { 'data-act': 'delete-yes' }),
         button('btn', 'Keep them', () => { confirm.hidden = true; }, { 'data-act': 'delete-no' })));

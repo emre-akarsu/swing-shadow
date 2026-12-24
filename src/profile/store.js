@@ -63,6 +63,8 @@ export function cleanSession(s) {
     strengths: list(s.strengths).filter((x) => text(x.id)).map(who),
     headline: text(s.headline, 400), why: typeof s.why === 'string' ? s.why.slice(0, 600) : null,
     ref: s.ref && typeof s.ref.reportId === 'string' ? { reportId: s.ref.reportId.slice(0, 120) } : null,
+    // the drill recording, where there is one (profile/clips.js); older sessions have none
+    ...(typeof s.clipId === 'string' && s.clipId ? { clipId: s.clipId.slice(0, 120) } : null),
   };
 }
 
@@ -106,7 +108,7 @@ export function fromLiveReport(report) {
     title: r.routine?.title || 'Shadow drill', minutes: round(Math.max(0, ms) / 60000) ?? 0, state: r.state,
     strokes: [...strokes.values()], checks, mainFix,
     strengths: checks.filter((c) => strong.has(c.id) && c.good / c.n >= 0.7).map(({ stroke, id, label }) => ({ stroke, id, label })),
-    headline: r.headline, why: r.why ?? null, ref: { reportId: String(r.id) },
+    headline: r.headline, why: r.why ?? null, ref: { reportId: String(r.id) }, clipId: r.clipId,
   });
 }
 

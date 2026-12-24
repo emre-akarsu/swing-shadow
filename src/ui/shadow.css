@@ -288,3 +288,14 @@ html.sh-noscroll, html.sh-noscroll body { overflow: hidden; }
   .sh-live { max-width: 30ch; font-size: .68rem; }
   .sh-top .sh-left { min-width: 0; flex: 0 1 auto; }
 }
+
+/* recording (ui/recorder.js): a red dot and the time, part of the status that never hides */
+.sh-rec { display: flex; align-items: center; gap: 6px; font-size: .76rem; font-weight: 700; color: #ffb4a8; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sh-rec[hidden] { display: none; }
+.sh-rec i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #ff3b30; box-shadow: 0 0 0 2px #fff6; }
+.sh.sh-full .sh-count .sh-rec { flex-basis: 100%; }
+.sh-recnote { display: flex; align-items: center; gap: 10px; background: var(--warn-soft); border: 1px solid var(--clay); border-radius: 10px; padding: 6px 10px; margin-top: 8px; font-size: .86rem; }
+.sh-recnote[hidden] { display: none; }
+.sh-recnote p { margin: 0; flex: 1; }
+.sh-recnote .btn { min-height: 40px; min-width: 56px; }
+.sh-recabout { font-size: .8rem; }

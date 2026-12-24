@@ -1,6 +1,7 @@
 // The drill report screen of the Shadow coach (docs/REPORT.md): one routine's recording, the saved list on this
 // device, and the report itself. The numbers come from analyse/live-report.js, loaded only when needed.
 import { h, put, pretty } from './dom.js';
+import { clipSection, recordingsList } from './clip-view.js';
 
 const KEY = 'swingatlas.reports';
 const MAX = 30;
@@ -237,6 +238,7 @@ export function createReportView({ host, setName = pretty, routineExists = () =>
         h('p', { class: 'rp-when' }, [r.routine?.title, when(r.startedAt), r.completed === false ? 'stopped early' : null].filter(Boolean).join(' · ')),
         h('h2', { tabindex: -1 }, r.headline || 'Drill report')),
       kept ? null : h('p', { class: 'rp-why' }, 'This report could not be saved on this device. Copy it to keep it.'),
+      clipSection({ reportId: r.id, clipId: r.clipId, cls: 'rp-sec rp-clip' }),
       !ok ? section('why', r.state === 'no_reps' ? 'No reps yet' : 'Why nothing was judged', h('p', {}, r.why || 'No rep could be judged.')) : null,
       ok ? [fix(r), well(r)] : null,
       ok || r.state === 'nothing_judged' ? reps(r) : null,
@@ -284,5 +286,17 @@ export function createReportView({ host, setName = pretty, routineExists = () =>
     body.querySelector('h2').focus({ preventScroll: true });
   }
 
-  return { el, show, showList, close, get isOpen() { return !el.hidden; } };
+  /** The drill recordings kept on this device. */
+  function showRecordings() {
+    open();
+    el.dataset.view = 'clips';
+    delete el.dataset.state;
+    put(body, h('div', { class: 'rp-page' },
+      h('header', { class: 'rp-sec rp-head' }, h('h2', { tabindex: -1 }, 'Recordings'), h('p', { class: 'rp-dim' }, 'Kept on this device only. Nothing is uploaded.')),
+      recordingsList()));
+    put(foot, button('btn primary', 'Done', close, { 'data-act': 'done' }));
+    body.querySelector('h2').focus({ preventScroll: true });
+  }
+
+  return { el, show, showList, showRecordings, close, get isOpen() { return !el.hidden; } };
 }
