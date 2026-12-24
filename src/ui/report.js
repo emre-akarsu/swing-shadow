@@ -2,6 +2,7 @@
 // device, and the report itself. The numbers come from analyse/live-report.js, loaded only when needed.
 import { h, put, pretty } from './dom.js';
 import { clipSection, recordingsList } from './clip-view.js';
+import { storage as profileStorage } from '../profile/profiles.js';
 
 const KEY = 'swingatlas.reports';
 const MAX = 30;
@@ -40,14 +41,14 @@ export function createRecording(meta) {
 // ---------------------------------------------------------------- saved reports, newest first
 export function loadReports() {
   try {
-    const list = JSON.parse(localStorage.getItem(KEY) ?? '[]');
+    const list = JSON.parse((profileStorage() ?? localStorage).getItem(KEY) ?? '[]');
     return Array.isArray(list) ? list.filter((r) => r && typeof r === 'object' && r.id && r.routine) : [];
   } catch { return []; }
 }
 function store(list) {
   // a full store: give up the oldest reports until the rest fits
   for (let n = Math.min(list.length, MAX); n >= 0; n--) {
-    try { localStorage.setItem(KEY, JSON.stringify(list.slice(0, n))); return n > 0 || !list.length; } catch { /* try fewer */ }
+    try { (profileStorage() ?? localStorage).setItem(KEY, JSON.stringify(list.slice(0, n))); return n > 0 || !list.length; } catch { /* try fewer */ }
   }
   return false;
 }

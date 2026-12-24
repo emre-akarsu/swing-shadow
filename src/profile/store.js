@@ -2,6 +2,7 @@
 import { median } from '../analyse/analysis.js';
 import { METRICS, rangeKey } from '../analyse/ranges.js';
 import { deviation } from '../analyse/report.js';
+import * as profiles from './profiles.js';
 
 const KEY = 'swingatlas.sessions';
 const REPORTS = 'swingatlas.reports';
@@ -167,7 +168,7 @@ export function fromVideo({ result, report, name, duration, at = Date.now() } = 
 // ---------------------------------------------------------------- the store
 export function createStore(storage) {
   if (storage === undefined) {
-    try { storage = globalThis.localStorage; } catch { storage = null; }
+    try { storage = profiles.storage(); } catch { storage = null; }
   }
   const readArray = (key) => {
     try {
@@ -192,7 +193,7 @@ export function createStore(storage) {
     },
     remove: (id) => write(all().filter((s) => s.id !== id)),
     clear: () => write([]),
-    exportText: () => JSON.stringify({ app: 'swing-atlas', version: 1, exportedAt: Date.now(), sessions: all() }),
+    exportText: () => JSON.stringify({ app: 'swing-atlas', version: 1, exportedAt: Date.now(), profile: profiles.active()?.name ?? null, sessions: all() }),
     importText(input) {
       const fail = (error) => ({ added: 0, replaced: 0, skipped: 0, error });
       let file;

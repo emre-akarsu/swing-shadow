@@ -2,6 +2,7 @@
 // The numbers come from profile/store.js and profile/scorecard.js; this file only draws them.
 import { h, s, put, pretty } from './dom.js';
 import { createReportView, loadReports } from './report.js';
+import * as profs from '../profile/profiles.js';
 import { clipSection } from './clip-view.js';
 
 const FAMILY = { 'live-light': 'Live · Light', 'live-better': 'Live · Better', video: 'Video' };
@@ -429,7 +430,32 @@ export async function profile(ctx, id) {
   }
 
   // ---------------------------------------------------------------- the page
-  const heading = () => [h('h1', {}, 'My progress'), h('p', { class: 'pf-dim' }, 'Your live drills and analysed videos in one place.')];
+  // ---------------------------------------------------------------- profiles
+  let askRemove = false, profileMsg = '';
+  function profileBar() {
+    const rows = profs.list(), cur = profs.active();
+    const name = h('input', { type: 'text', maxlength: '30', placeholder: 'Name', 'aria-label': 'Profile name', 'data-act': 'profile-name' });
+    const done = (text) => { profileMsg = text; askRemove = false; example = false; allHistory = false; render(); };
+    const select = h('select', { 'aria-label': 'Profile', 'data-act': 'profile-pick', onchange: (e) => { profs.setActive(e.target.value); try { store.migrate(); } catch { /* history still loads */ } done(''); } },
+      rows.map((p) => h('option', { value: p.id, selected: p.id === cur.id }, p.name)));
+    const confirm = h('div', { class: 'pf-pconfirm', hidden: !askRemove },
+      h('p', {}, h('b', {}, `Remove ${cur.name} and all its sessions from this device? This cannot be undone.`)),
+      h('div', { class: 'pf-actions' },
+        button('btn primary', 'Remove profile', () => done(profs.remove(cur.id) ? `Removed ${cur.name}.` : 'The profile could not be removed.'), { 'data-act': 'profile-remove-yes' }),
+        button('btn', 'Keep it', () => done(''), { 'data-act': 'profile-remove-no' })));
+    return h('section', { class: 'pf-sec pf-profiles', 'data-section': 'profiles' },
+      h('div', { class: 'pf-actions' }, h('label', {}, 'Profile ', select),
+        cur.id !== profs.DEFAULT_ID ? button('btn', 'Remove', () => { askRemove = true; render(); }, { 'data-act': 'profile-remove' }) : null),
+      h('div', { class: 'pf-actions' }, name,
+        button('btn', 'Add profile', () => { const id = profs.create(name.value); if (id) { profs.setActive(id); done(`Created ${name.value.trim()}. It starts empty.`); } else tellProfile(name.value ? 'That name is taken, or the limit of 12 profiles is reached.' : 'Type a name first.'); }, { 'data-act': 'profile-add' }),
+        button('btn', 'Rename', () => { if (profs.rename(cur.id, name.value)) done(`Renamed to ${name.value.trim()}.`); else tellProfile(name.value ? 'That name is taken.' : 'Type the new name first.'); }, { 'data-act': 'profile-rename' })),
+      confirm,
+      profileMsg ? h('p', { class: 'pf-msg', role: 'status' }, profileMsg) : null,
+      h('p', { class: 'pf-dim' }, 'Each profile has its own sessions, scorecard and drill reports. Settings, and the recordings list in the Shadow coach, are shared on this device.'));
+  }
+  function tellProfile(text) { profileMsg = text; render(); }
+
+  const heading = () => [h('h1', {}, 'My progress'), h('p', { class: 'pf-dim' }, 'Your live drills and analysed videos in one place.'), profileBar()];
 
   function emptyState() {
     return [h('section', { class: 'pf-sec pf-empty', 'data-section': 'empty' },

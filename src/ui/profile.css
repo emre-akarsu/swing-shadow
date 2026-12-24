@@ -88,7 +88,7 @@
 
 .pf-foot input[type=file] { position: absolute; width: 1px; height: 1px; opacity: 0; }
 .pf-foot label.btn:focus-within { outline: 3px solid var(--clay); outline-offset: 2px; }
-.pf-confirm { border: 2px solid var(--clay); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; }
+.pf-confirm, .pf-pconfirm { border: 2px solid var(--clay); border-radius: 10px; padding: 10px 12px; display: grid; gap: 8px; }
 .pf-msg { font-weight: 600; }
 .pf-empty .pf-actions { margin-top: 4px; }
 .pf-back { justify-self: start; }
@@ -96,3 +96,6 @@
 .pf-over { position: fixed; inset: 0; z-index: 40; }
 
 @media (max-height: 420px) and (min-width: 761px) { .pf-plot { height: 160px; } }
+.pf-profiles { display: grid; gap: 8px; margin: 8px 0 16px; }
+.pf-profiles input[type=text] { min-height: 40px; padding: 0 10px; border-radius: 8px; border: 1px solid currentColor; background: transparent; color: inherit; max-width: 12em; }
+.pf-profiles select { min-height: 40px; padding: 0 8px; }
