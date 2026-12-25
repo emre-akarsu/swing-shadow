@@ -110,7 +110,7 @@ function recurringOf(rows, series) {
       const cue = wrong.map((r) => (isMain(r.session, r.check) ? r.session.mainFix.cue : '')).filter(Boolean).at(-1);
       return {
         stroke: check.stroke, id: check.id, label: check.label, family: session.family,
-        cue: cue || `Bring ${check.label.charAt(0).toLowerCase()}${check.label.slice(1)} inside the target.`,
+        cue: cue || (check.target?.[0] == null && check.target?.[1] == null ? `Work on: ${check.label}.` : `Bring ${check.label.charAt(0).toLowerCase()}${check.label.slice(1)} inside the target.`),
         sessions: wrong.length, of: group.length, lastAt: wrong.at(-1).session.at,
         status: fixed ? 'fixed' : better || !bad(group.at(-1)) ? 'improving' : 'still there',
         seenAt: session.at,
